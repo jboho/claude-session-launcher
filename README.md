@@ -114,7 +114,7 @@ Set `CLAUDE_LAUNCHER_CONFIG=/path/to/presets.json` to move the config (its folde
 
 ## Platform support
 
-macOS only for now. A Windows or Linux build would need its own launch backend; see the [roadmap](ROADMAP.md).
+macOS only. A Windows build is not planned, and a Linux build would need its own launch backend; see the [roadmap](ROADMAP.md).
 
 ## Security
 

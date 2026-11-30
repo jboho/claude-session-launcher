@@ -11,8 +11,8 @@ Generic engineering standards live in the global `~/.claude/CLAUDE.md`. Rewritte
 An open-source **Tauri 2 menu-bar widget** (Rust core + the system WebView) that launches
 `claude` CLI sessions in a terminal with **model · permission-mode · effort** (plus working
 directory and an inline command/prompt) preselected, via a button-panel UI with saved presets.
-It writes a shell command into your terminal — it does not embed the CLI. macOS is the working
-platform; a Windows backend is not built yet (see `ROADMAP.md`). Local dir and GitHub repo both
+It writes a shell command into your terminal — it does not embed the CLI. macOS is the only
+platform; Windows was dropped on 2026-11-30 (see `ROADMAP.md`, Parked). Local dir and GitHub repo both
 `claude-session-launcher` (`jboho/claude-session-launcher`; renamed from `claude-picker` on
 2026-07-28). Licensed Apache-2.0.
 _(Source: README.md, ROADMAP.md, package.json, src-tauri/)_
@@ -62,9 +62,9 @@ src/
   core/       Pure, unit-tested TS domain logic (no Tauri/Electron import) — used by the renderer
               types.ts (Settings/Preset/model capabilities + emptyPreset), validate.ts (model-value
               + preset validation), accelerator.ts (keydown → accelerator string).
-              launch-string.ts (POSIX + PowerShell builders + quoting) and claude-binary.ts are
-              kept as Windows groundwork — pure and tested, but no live consumer (the launch string
-              is built in Rust now; see ROADMAP #2)
+              launch-string.ts (POSIX + PowerShell builders + quoting) and claude-binary.ts have
+              no live consumer (the launch string is built in Rust now). They were Windows
+              groundwork; Windows is dropped, so they are dead code kept only for their tests.
   renderer/   The button-panel UI (plain DOM, no framework)
               index.html + panel.css + panel.ts, plus bridge.ts — installs window.launcher
               over Tauri IPC (window.__TAURI_INTERNALS__.invoke)
@@ -102,7 +102,7 @@ edges (`std::process::Command`, `TrayIconBuilder`, the global shortcut) are thin
 
 **Launch dispatch** (`commands.rs::launch` → `launch.rs` + `applescript.rs`): compose the launch
 string, then `launch_mac` opens the terminal — iTerm/Terminal via `osascript`, Ghostty via `open`.
-macOS only; there is no Windows backend yet.
+macOS only.
 
 **Data layer:** portable JSON only — `presets.json` + `settings.json` in
 `~/.config/claude-launcher/` (`CLAUDE_LAUNCHER_CONFIG` / `XDG_CONFIG_HOME` override). No database.
@@ -138,9 +138,6 @@ Signing/notarization/CI env vars are in the deployment note.
 Roadmap in `ROADMAP.md`.
 - **Tauri port** — complete; the Electron app (`src/main/`, `src/preload/`, electron-builder) was
   removed on 2026-08-08. The Rust backend owns the shell/filesystem edges.
-- **#2 Windows** — **not built.** The Tauri backend is macOS-only; the old Electron Windows
-  groundwork was retired. A Windows port means a Rust Windows launch backend (the PowerShell
-  launch-string builder still lives, unused, in `src/core/`).
 
 Contributors: Jonathan Boho (sole author). Releases: tagged `v*` builds a signed + notarized DMG via `release.yml`; v1.0.0 is the first public release.
 
