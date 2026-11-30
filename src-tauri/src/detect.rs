@@ -76,6 +76,11 @@ mod tests {
     }
 
     #[test]
+    fn a_whitespace_padded_shell_is_trimmed() {
+        assert_eq!(build_detect_argv(Some("  /bin/bash  "))[0], "/bin/bash");
+    }
+
+    #[test]
     fn only_the_first_line_of_output_is_taken_as_the_path() {
         assert_eq!(first_path("/usr/local/bin/claude\n/other/claude\n"), "/usr/local/bin/claude");
         assert_eq!(first_path("  \n"), "");

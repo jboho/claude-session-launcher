@@ -86,7 +86,7 @@ detection argv, tray-relative positioning, hotkey ordering) is a **pure function
 (`src-tauri/src/*.rs`, each with `#[cfg(test)]` tests) or in TS (`src/core/`, Vitest). The impure
 edges (`std::process::Command`, `TrayIconBuilder`, the global shortcut) are thin wrappers.
 
-**Shell safety lives in Rust** (the real launch path) and is mirrored in TS (the live preview):
+**Shell safety lives in Rust** (the real launch path); TS mirrors only the model-value charset:
 - `src-tauri/src/launch.rs` — `build_launch_string` builds the POSIX command; `is_safe_dial`
   guards mode/effort (charset `[A-Za-z0-9._-]`, no leading `-`), `is_safe_model` additionally
   allows `[ ]` for context-variant ids (e.g. `claude-opus-4-8[1m]`), and `shell_quote_if_needed`

@@ -24,7 +24,7 @@ preselected, with saved presets. **Goal:** a macOS-only tool that anyone can ins
   - Configurable model list: an editable Models list in Settings (value + label rows, add/remove); unknown/custom model values are unrestricted, while known families (Haiku, including dated ids like `claude-haiku-…`) still grey out Effort + Auto. Model values are validated against a shell-safe charset (`[A-Za-z0-9._-]+`) since they're written unquoted into the launch string.
   - Configurable global hotkey: a recorder control in Settings; default remains Option+W (`Alt+W`); registered from saved settings at startup with a same-key/default fallback, and re-registered live from Settings with honest feedback on which accelerator actually ended up active.
   - Starter presets carry **no hardcoded paths** (done — working dir left blank).
-  - `[1m]` bracket context-variants (e.g. `claude-opus-4-8[1m]`) **are** supported (PR #5): the model-value charset allows `[`/`]` and the launch-string builders (TypeScript preview + Rust launch backend) single-quote the model token when it isn't a bare-safe id, so the brackets reach the shell literally instead of glob-expanding.
+  - `[1m]` bracket context-variants (e.g. `claude-opus-4-8[1m]`) **are** supported (PR #5): the model-value charset allows `[`/`]` and the Rust launch builder single-quotes the model token when it isn't a bare-safe id, so the brackets reach the shell literally instead of glob-expanding.
   - *Deferred:* no dedicated model-version-picker UI — the model list still takes free-text aliases/full dated ids, not a curated version selector.
 - **#4 — Distribution (internal):**
   - Real app icon (bolt → `.icns`) and a menu-bar bolt template PNG, embedded in the Rust binary (`src-tauri/icons/`, via `include_bytes!`).
