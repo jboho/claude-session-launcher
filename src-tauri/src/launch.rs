@@ -6,8 +6,7 @@ pub fn shell_quote(s: &str) -> String {
 }
 
 /// A token safe to leave UNQUOTED in a command word — no shell metacharacters, notably no
-/// glob brackets (which zsh with NOMATCH would try to expand and abort on). Mirrors
-/// BARE_TOKEN_RE in launch-string.ts.
+/// glob brackets (which zsh with NOMATCH would try to expand and abort on).
 fn is_bare_token(s: &str) -> bool {
     !s.is_empty()
         && s.chars()
@@ -15,7 +14,6 @@ fn is_bare_token(s: &str) -> bool {
 }
 
 /// POSIX-quote `s` only when it isn't a bare-safe token (keeps plain model ids unquoted).
-/// Mirrors shellQuoteIfNeeded in launch-string.ts.
 pub fn shell_quote_if_needed(s: &str) -> String {
     if is_bare_token(s) {
         s.to_string()
@@ -274,7 +272,7 @@ mod tests {
     }
 
     // The real launch path: a bracket context-variant model must be single-quoted so the
-    // shell can't glob it, while a plain model id stays unquoted. Mirrors the TS builder.
+    // shell can't glob it, while a plain model id stays unquoted.
     #[test]
     fn a_bracket_context_variant_model_is_quoted_so_the_shell_cannot_glob_it() {
         let s = spec("claude-opus-4-8[1m]", "auto", "high", "", "");
@@ -344,20 +342,15 @@ mod tests {
     }
 
     // --- Additional requirement 4: leading/trailing whitespace in a dial is trimmed
-    // before both the charset check and the emitted flag, matching the TypeScript
-    // builder's `.trim()` at emission time. (The TS *dispatch-layer* assertSafeDial in
-    // src/main/spawn/index.ts checks the RAW, untrimmed value and would reject a
-    // whitespace-padded dial before it ever reaches buildLaunchString — see the report
-    // for the reasoning on why this divergence is not a security regression.) ---
+    // before both the charset check and the emitted flag. ---
     #[test]
-    fn leading_and_trailing_whitespace_in_a_dial_is_trimmed_like_the_ts_builder() {
+    fn leading_and_trailing_whitespace_in_a_dial_is_trimmed() {
         let s = spec(" opus ", "", "", "", "");
         assert_eq!(build_launch_string(&s, "claude").unwrap(), "claude --model opus");
     }
 
     // --- Additional requirement 5: a dial that is entirely whitespace trims to empty
-    // and is treated as "not set", omitting its flag — matches
-    // `if (spec.mode.trim()) parts.push(...)` in launch-string.ts. ---
+    // and is treated as "not set", omitting its flag. ---
     #[test]
     fn a_whitespace_only_dial_trims_to_empty_and_omits_its_flag() {
         let s = spec("opus", "   ", "", "", "");
@@ -384,7 +377,7 @@ mod tests {
         assert!(!is_safe_dial("\r"));
     }
 
-    // --- TS cross-check gaps (src/core/launch-string.test.ts) ---
+    // --- Quoting and flag-omission cases ---
 
     // "wraps in single quotes" (shellQuote, no special chars).
     #[test]

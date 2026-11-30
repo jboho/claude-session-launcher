@@ -1,6 +1,3 @@
-//! Port of `src/main/detect.ts` and the detection-argv half of `src/core/claude-binary.ts`
-//! (`buildDetectArgv`).
-//!
 //! Detects the `claude` CLI via an interactive login shell (`-ilc`, so `.zshrc` is sourced
 //! and the result matches the terminal's PATH, including nvm/mise shims a plain login shell
 //! (`-lc`) would miss) and probes for installed terminal apps via `open -Ra`.
