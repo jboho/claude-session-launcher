@@ -100,7 +100,7 @@ edges (`std::process::Command`, `TrayIconBuilder`, the global shortcut) are thin
   (the launch-string *preview* is Rust-owned, via the `preview_launch_string`
   command, so it can't drift from what `launch` runs). `launch.rs` and `validate.ts` were updated
   together for `[1m]` in PR #5; keep the charset rules in sync across the two. `MODEL_VALUE_RULE`, the
-  Settings toast text, sits beside `MODEL_VALUE_RE`, and `validate.test.ts` holds the two together.
+  Settings toast text, sits beside `MODEL_VALUE_RE`, and `validate.test.ts` holds the message and the regex together.
 
 **Launch dispatch** (`commands.rs::launch` → `launch.rs` + `applescript.rs`): compose the launch
 string, then `launch_mac` opens the terminal — iTerm/Terminal via `osascript`, Ghostty via `open`.

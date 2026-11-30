@@ -46,7 +46,7 @@ export const MODEL_VALUE_RE = /^(?!-)[A-Za-z0-9._[\]-]+$/;
 
 /**
  * The Settings toast text for a value MODEL_VALUE_RE rejects. Tests hold it to the regex: its
- * one-character words must be exactly the punctuation the regex accepts (so keep each as its own word),
+ * one-character non-alphanumeric words must be exactly the punctuation the regex accepts (so keep each as its own word),
  * and its statements about letters, digits, a leading dash and an empty value are checked against the regex too.
  */
 export const MODEL_VALUE_RULE = "Model value: A-Z a-z 0-9 . _ - [ ] only. No leading dash. Not empty.";
