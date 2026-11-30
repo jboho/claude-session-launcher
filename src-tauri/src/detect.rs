@@ -1,6 +1,3 @@
-//! Port of `src/main/detect.ts` and the detection-argv half of `src/core/claude-binary.ts`
-//! (`buildDetectArgv`).
-//!
 //! Detects the `claude` CLI via an interactive login shell (`-ilc`, so `.zshrc` is sourced
 //! and the result matches the terminal's PATH, including nvm/mise shims a plain login shell
 //! (`-lc`) would miss) and probes for installed terminal apps via `open -Ra`.
@@ -76,6 +73,11 @@ mod tests {
     fn falls_back_to_zsh_when_shell_is_unset_or_blank() {
         assert_eq!(build_detect_argv(None)[0], "/bin/zsh");
         assert_eq!(build_detect_argv(Some("   "))[0], "/bin/zsh");
+    }
+
+    #[test]
+    fn a_whitespace_padded_shell_is_trimmed() {
+        assert_eq!(build_detect_argv(Some("  /bin/bash  "))[0], "/bin/bash");
     }
 
     #[test]

@@ -6,8 +6,7 @@ pub fn shell_quote(s: &str) -> String {
 }
 
 /// A token safe to leave UNQUOTED in a command word — no shell metacharacters, notably no
-/// glob brackets (which zsh with NOMATCH would try to expand and abort on). Mirrors
-/// BARE_TOKEN_RE in launch-string.ts.
+/// glob brackets (which zsh with NOMATCH would try to expand and abort on).
 fn is_bare_token(s: &str) -> bool {
     !s.is_empty()
         && s.chars()
@@ -15,7 +14,6 @@ fn is_bare_token(s: &str) -> bool {
 }
 
 /// POSIX-quote `s` only when it isn't a bare-safe token (keeps plain model ids unquoted).
-/// Mirrors shellQuoteIfNeeded in launch-string.ts.
 pub fn shell_quote_if_needed(s: &str) -> String {
     if is_bare_token(s) {
         s.to_string()
@@ -274,7 +272,7 @@ mod tests {
     }
 
     // The real launch path: a bracket context-variant model must be single-quoted so the
-    // shell can't glob it, while a plain model id stays unquoted. Mirrors the TS builder.
+    // shell can't glob it, while a plain model id stays unquoted.
     #[test]
     fn a_bracket_context_variant_model_is_quoted_so_the_shell_cannot_glob_it() {
         let s = spec("claude-opus-4-8[1m]", "auto", "high", "", "");
@@ -315,6 +313,14 @@ mod tests {
         assert_eq!(resolve_claude_command("/opt/my claude/claude"), "'/opt/my claude/claude'");
     }
 
+    // The Settings field saves the binary path untrimmed, so a stray space must not
+    // become a quoted-space command.
+    #[test]
+    fn a_whitespace_only_binary_is_bare_and_a_padded_one_is_trimmed() {
+        assert_eq!(resolve_claude_command("   "), "claude");
+        assert_eq!(resolve_claude_command("  /opt/claude  "), "'/opt/claude'");
+    }
+
     // --- Additional requirement 1: a `cmd` containing a single quote is one inert
     // quoted argument, not a quote-escape out of the string. ---
     #[test]
@@ -344,24 +350,60 @@ mod tests {
     }
 
     // --- Additional requirement 4: leading/trailing whitespace in a dial is trimmed
-    // before both the charset check and the emitted flag, matching the TypeScript
-    // builder's `.trim()` at emission time. (The TS *dispatch-layer* assertSafeDial in
-    // src/main/spawn/index.ts checks the RAW, untrimmed value and would reject a
-    // whitespace-padded dial before it ever reaches buildLaunchString — see the report
-    // for the reasoning on why this divergence is not a security regression.) ---
+    // before both the charset check and the emitted flag. ---
     #[test]
-    fn leading_and_trailing_whitespace_in_a_dial_is_trimmed_like_the_ts_builder() {
+    fn leading_and_trailing_whitespace_in_a_dial_is_trimmed() {
         let s = spec(" opus ", "", "", "", "");
         assert_eq!(build_launch_string(&s, "claude").unwrap(), "claude --model opus");
     }
 
     // --- Additional requirement 5: a dial that is entirely whitespace trims to empty
-    // and is treated as "not set", omitting its flag — matches
-    // `if (spec.mode.trim()) parts.push(...)` in launch-string.ts. ---
+    // and is treated as "not set", omitting its flag. ---
     #[test]
     fn a_whitespace_only_dial_trims_to_empty_and_omits_its_flag() {
         let s = spec("opus", "   ", "", "", "");
         assert_eq!(build_launch_string(&s, "claude").unwrap(), "claude --model opus");
+    }
+
+    // The two tests above use one field each. `wd` and `cmd` come straight from the
+    // composer or a hand-edited preset, so this one pads all five in a single string.
+    #[test]
+    fn padding_around_model_mode_effort_wd_and_cmd_is_trimmed() {
+        let s = spec(" opus ", " plan ", " high ", " ~/Code ", " hello ");
+        assert_eq!(
+            build_launch_string(&s, "claude").unwrap(),
+            "cd -- '~/Code' && claude --model opus --permission-mode plan --effort high -- 'hello'"
+        );
+    }
+
+    #[test]
+    fn a_whitespace_only_model_effort_wd_or_cmd_counts_as_unset() {
+        let built = |s: LaunchSpec| build_launch_string(&s, "claude").unwrap();
+        assert_eq!(built(spec("   ", "auto", "", "", "")), "claude --permission-mode auto");
+        assert_eq!(built(spec("opus", "", "  ", "", "")), "claude --model opus");
+        assert_eq!(built(spec("opus", "", "", "   ", "")), "claude --model opus");
+        assert_eq!(built(spec("opus", "", "", "", "   ")), "claude --model opus");
+    }
+
+    #[test]
+    fn padding_around_the_output_style_and_thinking_budget_is_trimmed() {
+        let s = LaunchSpec {
+            output_style: " Concise ".into(),
+            thinking_budget: " 0 ".into(),
+            ..spec("opus", "", "", "", "")
+        };
+        assert_eq!(
+            build_launch_string(&s, "claude").unwrap(),
+            r#"MAX_THINKING_TOKENS=0 claude --model opus --settings '{"outputStyle":"Concise"}'"#
+        );
+    }
+
+    #[test]
+    fn a_whitespace_only_output_style_or_thinking_budget_counts_as_unset() {
+        let styled = LaunchSpec { output_style: "   ".into(), ..spec("opus", "", "", "", "") };
+        assert_eq!(build_launch_string(&styled, "claude").unwrap(), "claude --model opus");
+        let budgeted = LaunchSpec { thinking_budget: "  ".into(), ..spec("opus", "", "", "", "") };
+        assert_eq!(build_launch_string(&budgeted, "claude").unwrap(), "claude --model opus");
     }
 
     // --- Additional requirement 6: unicode in `cmd` and `wd` passes through unmangled. ---
@@ -384,37 +426,37 @@ mod tests {
         assert!(!is_safe_dial("\r"));
     }
 
-    // --- TS cross-check gaps (src/core/launch-string.test.ts) ---
+    // --- Quoting and flag-omission cases ---
 
-    // "wraps in single quotes" (shellQuote, no special chars).
+    // A plain value is wrapped in single quotes.
     #[test]
     fn shell_quote_wraps_a_plain_value_in_single_quotes() {
         assert_eq!(shell_quote("/Users/me/Code"), "'/Users/me/Code'");
     }
 
-    // "escapes embedded single quotes" (shellQuote("a'b")).
+    // An embedded single quote is escaped.
     #[test]
     fn shell_quote_escapes_an_embedded_single_quote_in_ab() {
         assert_eq!(shell_quote("a'b"), r"'a'\''b'");
     }
 
-    // "all dials empty -> bare claude": unlike the given `blank_dials_omit_their_flags`
-    // test (which still sets model), this leaves EVERY field blank, including model.
+    // Unlike `blank_dials_omit_their_flags` (which still sets model), this leaves EVERY
+    // field blank, including model.
     #[test]
     fn every_dial_and_field_blank_yields_bare_claude() {
         let s = spec("", "", "", "", "");
         assert_eq!(build_launch_string(&s, "claude").unwrap(), "claude");
     }
 
-    // "omits unset dials": model + effort set, mode left out — checks that a dial in
-    // the MIDDLE of the flag sequence (not just a trailing one) is correctly omitted.
+    // Model + effort set, mode left out: a dial in the MIDDLE of the flag sequence (not
+    // just a trailing one) is correctly omitted.
     #[test]
     fn omits_only_the_unset_dial_in_the_middle_of_the_sequence() {
         let s = spec("sonnet", "", "low", "", "");
         assert_eq!(build_launch_string(&s, "claude").unwrap(), "claude --model sonnet --effort low");
     }
 
-    // "quotes a working directory containing spaces" (space only, no embedded quote).
+    // A working directory containing spaces (and no embedded quote) is quoted.
     #[test]
     fn quotes_a_working_directory_containing_only_spaces() {
         let s = spec("opus", "", "", "/Users/me/My Code", "");
@@ -424,7 +466,7 @@ mod tests {
         );
     }
 
-    // "uses a supplied claude command token in place of bare claude".
+    // A supplied claude command token replaces bare claude.
     #[test]
     fn uses_a_supplied_claude_command_token_in_place_of_bare_claude() {
         let s = spec("opus", "", "", "~/Code", "");
@@ -434,12 +476,12 @@ mod tests {
         );
     }
 
-    // --- TS cross-check gaps (src/main/spawn/index.test.ts) ---
+    // --- Full-builder cases ---
 
-    // "allows a real hyphenated/dotted model id" — a realistic model string threaded
-    // through the full builder, not just the raw is_safe_dial charset check.
+    // A realistic dated model id goes through the full builder, not just the raw
+    // is_safe_model charset check.
     #[test]
-    fn allows_a_real_hyphenated_dotted_model_id_through_the_full_builder() {
+    fn allows_a_real_dated_model_id_through_the_full_builder() {
         let s = spec("claude-haiku-4-5-20251001", "auto", "high", "", "");
         assert_eq!(
             build_launch_string(&s, "claude").unwrap(),
@@ -447,8 +489,8 @@ mod tests {
         );
     }
 
-    // "uses the configured claude binary path (quoted) in the launch string" — the
-    // resolve_claude_command + build_launch_string integration, with a space in the path.
+    // The configured claude binary path is quoted in the launch string:
+    // resolve_claude_command + build_launch_string, with a space in the path.
     #[test]
     fn a_spaced_binary_path_resolves_and_feeds_into_the_full_launch_string() {
         let claude_cmd = resolve_claude_command("/opt/my tools/claude");
