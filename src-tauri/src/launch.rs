@@ -365,7 +365,7 @@ mod tests {
         assert_eq!(build_launch_string(&s, "claude").unwrap(), "claude --model opus");
     }
 
-    // The two tests above pad one field each. `wd` and `cmd` come straight from the
+    // The two tests above use one field each. `wd` and `cmd` come straight from the
     // composer or a hand-edited preset, so this one pads all five in a single string.
     #[test]
     fn padding_around_model_mode_effort_wd_and_cmd_is_trimmed() {
@@ -481,7 +481,7 @@ mod tests {
     // A realistic dated model id goes through the full builder, not just the raw
     // is_safe_model charset check.
     #[test]
-    fn allows_a_real_hyphenated_dotted_model_id_through_the_full_builder() {
+    fn allows_a_real_dated_model_id_through_the_full_builder() {
         let s = spec("claude-haiku-4-5-20251001", "auto", "high", "", "");
         assert_eq!(
             build_launch_string(&s, "claude").unwrap(),

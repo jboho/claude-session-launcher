@@ -92,9 +92,12 @@ edges (`std::process::Command`, `TrayIconBuilder`, the global shortcut) are thin
   allows `[ ]` for context-variant ids (e.g. `claude-opus-4-8[1m]`), and `shell_quote_if_needed`
   single-quotes the model token when it isn't bare-safe so brackets reach the shell literally.
   `cmd`/`wd` are single-quoted and `--`-separated (argument-injection guard).
+  `is_safe_output_style` guards the name embedded in the `--settings` JSON, and
+  `is_safe_thinking_budget` guards the digits-only `MAX_THINKING_TOKENS` value.
 - `src/core/validate.ts` — `MODEL_VALUE_RE`, `OUTPUT_STYLE_RE` and `THINKING_BUDGET_RE` mirror
-  `is_safe_model`, `is_safe_output_style` and `is_safe_thinking_budget` for live validation in the
-  Settings and preset editors (the launch-string *preview* is Rust-owned, via the `preview_launch_string`
+  `is_safe_model`, `is_safe_output_style` and `is_safe_thinking_budget`. The Settings model editor
+  checks the model value on change; `validatePreset` checks the other two when a preset is saved
+  (the launch-string *preview* is Rust-owned, via the `preview_launch_string`
   command, so it can't drift from what `launch` runs). `launch.rs` and `validate.ts` were updated
   together for `[1m]` in PR #5; keep the charset rules in sync across the two.
 
@@ -127,7 +130,7 @@ Signing/notarization/CI env vars are in the deployment note.
 - **TypeScript strict**; `NodeNext` ESM → relative imports carry `.js` extensions even for `.ts` sources.
 - **Pure-core + thin-wrapper** on both sides (see Architecture) — put logic where it can be unit-tested; keep `std::process::Command` / `TrayIconBuilder` / `osascript` at the Rust edges, and `execFile`-free pure functions in the TS core.
 - **Colocated tests** — TS: `foo.ts` + `foo.test.ts` (Vitest); Rust: `#[cfg(test)] mod tests` in each module (`cargo test`). The renderer (`src/renderer/*`) has no test harness — its logic is pushed into tested `core/` modules; renderer changes are verified by `pnpm build` (tsc) + manual GUI.
-- **Shell safety:** mode/effort go **unquoted** (charset-guarded); the model is quoted only when not bare-safe (allows `[1m]`); wd/cmd are quoted and `--`-separated. Enforced in Rust (`launch.rs`); the model, output-style and thinking-budget charsets are mirrored in TS (`core/validate.ts`) for live validation in the editors.
+- **Shell safety:** mode/effort go **unquoted** (charset-guarded); the model is quoted only when not bare-safe (allows `[1m]`); wd/cmd are quoted and `--`-separated. Enforced in Rust (`launch.rs`); the model, output-style and thinking-budget charsets are mirrored in TS (`core/validate.ts`): the model value is checked on change in Settings, the other two when a preset is saved.
 - **Git:** feature branch → PR → merge; never commit directly to `main`. Conventional-commit-style titles. Built via brainstorm → spec + write-plan (`.ai/docs/plans/`) → run-plan (per-task spec+quality review) → whole-branch review.
 - Use `command pnpm` (not bare `pnpm`).
 
