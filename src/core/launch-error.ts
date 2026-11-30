@@ -10,6 +10,8 @@ export function launchFailureMessage(err: unknown): string {
   const raw = typeof err === "string" ? err : err instanceof Error ? err.message : "";
   const text = raw.replace(/\s+/g, " ").trim();
   if (!text) return "Launch failed";
-  const clipped = text.length > LAUNCH_ERROR_MAX ? `${text.slice(0, LAUNCH_ERROR_MAX - 1)}…` : text;
+  // Cut by whole characters, not UTF-16 units, so an emoji is never split in half.
+  const chars = Array.from(text);
+  const clipped = chars.length > LAUNCH_ERROR_MAX ? `${chars.slice(0, LAUNCH_ERROR_MAX - 1).join("")}…` : text;
   return `Launch failed: ${clipped}`;
 }

@@ -21,6 +21,10 @@ describe("launchFailureMessage", () => {
     const out = launchFailureMessage("x".repeat(LAUNCH_ERROR_MAX * 3));
     expect(out).toBe(`Launch failed: ${"x".repeat(LAUNCH_ERROR_MAX - 1)}…`);
   });
+  test("never splits a character made of two UTF-16 units when clipping", () => {
+    const out = launchFailureMessage("😀".repeat(LAUNCH_ERROR_MAX * 2));
+    expect(out).toBe(`Launch failed: ${"😀".repeat(LAUNCH_ERROR_MAX - 1)}…`);
+  });
   test("leaves a reason of exactly the limit untouched", () => {
     const exact = "y".repeat(LAUNCH_ERROR_MAX);
     expect(launchFailureMessage(exact)).toBe(`Launch failed: ${exact}`);

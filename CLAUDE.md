@@ -61,7 +61,8 @@ renderer** (`src/renderer/`), and a **shared pure-TS core** (`src/core/`) used b
 src/
   core/       Pure, unit-tested TS domain logic (no Tauri/Electron import) — used by the renderer
               types.ts (Settings/Preset/model capabilities + emptyPreset), validate.ts (model-value
-              + preset validation), accelerator.ts (keydown → accelerator string).
+              + preset validation), accelerator.ts (keydown → accelerator string), launch-error.ts
+              (toast text for a rejected `launch`).
   renderer/   The button-panel UI (plain DOM, no framework)
               index.html + panel.css + panel.ts, plus bridge.ts — installs window.launcher
               over Tauri IPC (window.__TAURI_INTERNALS__.invoke)
@@ -101,6 +102,10 @@ edges (`std::process::Command`, `TrayIconBuilder`, the global shortcut) are thin
   command, so it can't drift from what `launch` runs). `launch.rs` and `validate.ts` were updated
   together for `[1m]` in PR #5; keep the charset rules in sync across the two. `MODEL_VALUE_RULE`, the
   Settings toast text, sits beside `MODEL_VALUE_RE`, and `validate.test.ts` holds the message and the regex together.
+  The Rust side does the same: `DIAL_RULE` and `MODEL_RULE` in `launch.rs` are the refusal text for
+  mode/effort and model, and its tests parse the rule text (the quoted characters before " and the value")
+  against `is_safe_dial` / `is_safe_model`; keep that wording shape when editing them. The launch toast shows
+  that text, clipped, via `launchFailureMessage`.
 
 **Launch dispatch** (`commands.rs::launch` → `launch.rs` + `applescript.rs`): compose the launch
 string, then `launch_mac` opens the terminal — iTerm/Terminal via `osascript`, Ghostty via `open`.

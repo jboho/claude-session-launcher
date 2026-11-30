@@ -25,8 +25,7 @@ pub fn shell_quote_if_needed(s: &str) -> String {
 /// mode/effort are written UNQUOTED into the shell command, so they are restricted to a
 /// charset that cannot express a metacharacter, and forbidden from starting with `-` so a
 /// value can never be interpreted as a CLI flag by the external `claude` binary's own
-/// (undocumented, closed) argument parser. Mirrors SAFE_DIAL in the TypeScript dispatcher.
-/// wd/cmd are intentionally unrestricted — they are quoted and `--`-separated instead.
+/// (undocumented, closed) argument parser. wd/cmd are intentionally unrestricted — they are quoted and `--`-separated instead.
 pub fn is_safe_dial(value: &str) -> bool {
     !value.starts_with('-')
         && value
@@ -37,7 +36,7 @@ pub fn is_safe_dial(value: &str) -> bool {
 /// The model additionally allows the `[ ]` of ids with the optional suffix, like `claude-opus-5-5[1m]`.
 /// It is still forbidden from starting with `-`; the builder quotes it via
 /// `shell_quote_if_needed` so the brackets reach the shell literally rather than as a glob.
-/// Mirrors SAFE_MODEL in src/main/spawn/index.ts.
+/// Mirrors MODEL_VALUE_RE in src/core/validate.ts.
 pub fn is_safe_model(value: &str) -> bool {
     !value.starts_with('-')
         && value
@@ -46,17 +45,30 @@ pub fn is_safe_model(value: &str) -> bool {
 }
 
 // The rule text shown to the user when a check below refuses a value. Tests hold each to its
-// predicate: the quoted characters must be exactly the punctuation the predicate accepts.
+// predicate: the quoted characters before " and the value" must be exactly the punctuation the
+// predicate accepts, so keep that clause (it quotes the leading '-' it forbids) and the split.
 const DIAL_RULE: &str =
-    "only ASCII letters, digits, '.', '-', '_' are allowed, and the value must not start with '-'.";
+    "only ASCII letters and digits, '.', '-', '_' are allowed, and the value must not start with '-'.";
 const MODEL_RULE: &str =
-    "only ASCII letters, digits, '.', '-', '_', '[', ']' are allowed, and the value must not start with '-'.";
+    "only ASCII letters and digits, '.', '-', '_', '[', ']' are allowed, and the value must not start with '-'.";
+
+/// The most of a refused value echoed back. The error text ends up in a toast that is cut
+/// from the end, so a very long value must not push the rule out of view.
+const SHOWN_VALUE_MAX: usize = 40;
+
+fn shown(value: &str) -> String {
+    let mut out: String = value.chars().take(SHOWN_VALUE_MAX).collect();
+    if value.chars().count() > SHOWN_VALUE_MAX {
+        out.push('…');
+    }
+    format!("{out:?}")
+}
 
 fn assert_safe_dial(name: &str, value: &str) -> Result<(), String> {
     if is_safe_dial(value) {
         Ok(())
     } else {
-        Err(format!("Unsafe {name} value: {value:?} — {DIAL_RULE}"))
+        Err(format!("Unsafe {name} value: {} — {DIAL_RULE}", shown(value)))
     }
 }
 
@@ -64,7 +76,7 @@ fn assert_safe_model(value: &str) -> Result<(), String> {
     if is_safe_model(value) {
         Ok(())
     } else {
-        Err(format!("Unsafe model value: {value:?} — {MODEL_RULE}"))
+        Err(format!("Unsafe model value: {} — {MODEL_RULE}", shown(value)))
     }
 }
 
@@ -88,7 +100,8 @@ fn assert_safe_output_style(value: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "Unsafe output style: {value:?} — only letters, digits, spaces, '-', '_' are allowed."
+            "Unsafe output style: {} — only ASCII letters and digits, spaces, '-', '_' are allowed.",
+            shown(value)
         ))
     }
 }
@@ -273,10 +286,19 @@ mod tests {
             .collect()
     }
 
+    /// Every ASCII letter and digit `pred` refuses in the middle of a value.
+    fn refused_alphanumerics(pred: fn(&str) -> bool) -> Vec<char> {
+        (0u8..128)
+            .map(char::from)
+            .filter(|c| c.is_ascii_alphanumeric() && !pred(&format!("a{c}a")))
+            .collect()
+    }
+
     #[test]
     fn the_dial_message_lists_exactly_the_punctuation_the_check_accepts() {
         assert_eq!(quoted_chars(DIAL_RULE), accepted_punctuation(is_safe_dial));
-        assert!(DIAL_RULE.contains("ASCII letters"));
+        assert_eq!(refused_alphanumerics(is_safe_dial), Vec::<char>::new());
+        assert!(DIAL_RULE.contains("ASCII letters and digits"));
         assert!(DIAL_RULE.contains("must not start with '-'"));
         assert!(!is_safe_dial("-a"));
         // A non-ASCII letter or digit looks alphanumeric but is refused.
@@ -286,7 +308,8 @@ mod tests {
     #[test]
     fn the_model_message_lists_exactly_the_punctuation_the_check_accepts() {
         assert_eq!(quoted_chars(MODEL_RULE), accepted_punctuation(is_safe_model));
-        assert!(MODEL_RULE.contains("ASCII letters"));
+        assert_eq!(refused_alphanumerics(is_safe_model), Vec::<char>::new());
+        assert!(MODEL_RULE.contains("ASCII letters and digits"));
         assert!(MODEL_RULE.contains("must not start with '-'"));
         assert!(!is_safe_model("-a"));
         assert!(!is_safe_model("aèa") && !is_safe_model("a٣a"));
@@ -304,6 +327,19 @@ mod tests {
     }
 
     #[test]
+    fn a_very_long_refused_value_is_clipped_so_the_rule_still_ends_the_message() {
+        let long = format!("{}!", "a".repeat(300));
+        let err = build_launch_string(&spec("opus", &long, "", "", ""), "claude").unwrap_err();
+        assert!(err.ends_with(DIAL_RULE), "{err}");
+        assert!(err.len() < DIAL_RULE.len() + 100, "{err}");
+        assert!(err.contains(&format!("{}…", "a".repeat(SHOWN_VALUE_MAX))), "{err}");
+        // A value at the limit is echoed whole.
+        let exact = format!("{}!", "b".repeat(SHOWN_VALUE_MAX - 1));
+        let err = build_launch_string(&spec("opus", &exact, "", "", ""), "claude").unwrap_err();
+        assert!(err.contains(&exact) && !err.contains('…'), "{err}");
+    }
+
+    #[test]
     fn dial_charset_matches_the_typescript_guard() {
         assert!(is_safe_dial(""));
         assert!(is_safe_dial("claude-opus-5"));
@@ -314,8 +350,8 @@ mod tests {
     }
 
     // The model charset additionally allows `[ ]` for context-variant ids, but mode/effort
-    // (is_safe_dial) still do not — brackets are the model's alone. Mirrors SAFE_MODEL in
-    // src/main/spawn/index.ts.
+    // (is_safe_dial) still do not — brackets are the model's alone. Mirrors MODEL_VALUE_RE in
+    // src/core/validate.ts.
     #[test]
     fn model_charset_allows_brackets_but_still_rejects_metacharacters_and_leading_hyphen() {
         assert!(is_safe_model(""));
