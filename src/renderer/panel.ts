@@ -482,7 +482,7 @@ async function init(): Promise<void> {
     void window.launcher
       .runAutoModeCritique()
       .then(() => toast("Opened auto-mode critique in your terminal"))
-      .catch(() => toast("Couldn't open the terminal"));
+      .catch((err) => toast(launchFailureMessage(err, "Couldn't open the terminal"), 8000));
   };
   $("add-starters").onclick = async () => {
     try {

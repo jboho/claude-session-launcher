@@ -62,7 +62,7 @@ src/
   core/       Pure, unit-tested TS domain logic (no Tauri/Electron import) — used by the renderer
               types.ts (Settings/Preset/model capabilities + emptyPreset), validate.ts (model-value
               + preset validation), accelerator.ts (keydown → accelerator string), launch-error.ts
-              (toast text for a rejected `launch`).
+              (toast text for a rejected `launch` or auto-mode critique).
   renderer/   The button-panel UI (plain DOM, no framework)
               index.html + panel.css + panel.ts, plus bridge.ts — installs window.launcher
               over Tauri IPC (window.__TAURI_INTERNALS__.invoke)
