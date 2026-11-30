@@ -25,6 +25,12 @@ describe("launchFailureMessage", () => {
     const out = launchFailureMessage("😀".repeat(LAUNCH_ERROR_MAX * 2));
     expect(out).toBe(`Launch failed: ${"😀".repeat(LAUNCH_ERROR_MAX - 1)}…`);
   });
+  test("uses the caller's prefix, for the text and for the fallback", () => {
+    expect(launchFailureMessage("osascript: not authorized", "Couldn't open the terminal")).toBe(
+      "Couldn't open the terminal: osascript: not authorized",
+    );
+    expect(launchFailureMessage(undefined, "Couldn't open the terminal")).toBe("Couldn't open the terminal");
+  });
   test("leaves a reason of exactly the limit untouched", () => {
     const exact = "y".repeat(LAUNCH_ERROR_MAX);
     expect(launchFailureMessage(exact)).toBe(`Launch failed: ${exact}`);
