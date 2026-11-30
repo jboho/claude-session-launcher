@@ -45,13 +45,18 @@ pub fn is_safe_model(value: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '[' | ']'))
 }
 
+// The rule text shown to the user when a check below refuses a value. Tests hold each to its
+// predicate: the quoted characters must be exactly the punctuation the predicate accepts.
+const DIAL_RULE: &str =
+    "only ASCII letters, digits, '.', '-', '_' are allowed, and the value must not start with '-'.";
+const MODEL_RULE: &str =
+    "only ASCII letters, digits, '.', '-', '_', '[', ']' are allowed, and the value must not start with '-'.";
+
 fn assert_safe_dial(name: &str, value: &str) -> Result<(), String> {
     if is_safe_dial(value) {
         Ok(())
     } else {
-        Err(format!(
-            "Unsafe {name} value: {value:?} — only letters, digits, '.', '-', '_' are allowed."
-        ))
+        Err(format!("Unsafe {name} value: {value:?} — {DIAL_RULE}"))
     }
 }
 
@@ -59,9 +64,7 @@ fn assert_safe_model(value: &str) -> Result<(), String> {
     if is_safe_model(value) {
         Ok(())
     } else {
-        Err(format!(
-            "Unsafe model value: {value:?} — only letters, digits, '.', '-', '_', '[', ']' are allowed."
-        ))
+        Err(format!("Unsafe model value: {value:?} — {MODEL_RULE}"))
     }
 }
 
@@ -245,6 +248,59 @@ mod tests {
     fn every_dial_is_guarded_not_just_the_model() {
         assert!(build_launch_string(&spec("opus", "auto`id`", "", "", ""), "claude").is_err());
         assert!(build_launch_string(&spec("opus", "", "high$(id)", "", ""), "claude").is_err());
+    }
+
+    /// The punctuation a rule text allows: every `'c'` before its "and the value" clause,
+    /// which quotes the leading `-` it forbids.
+    fn quoted_chars(rule: &str) -> Vec<char> {
+        let allowed = rule.split(" and the value").next().unwrap();
+        let cs: Vec<char> = allowed.chars().collect();
+        let mut out: Vec<char> = cs
+            .windows(3)
+            .filter(|w| w[0] == '\'' && w[2] == '\'')
+            .map(|w| w[1])
+            .collect();
+        out.sort();
+        out
+    }
+
+    /// Every non-alphanumeric ASCII character (controls included) that `pred` accepts in the
+    /// middle of a value, where a leading `-` cannot matter.
+    fn accepted_punctuation(pred: fn(&str) -> bool) -> Vec<char> {
+        (0u8..128)
+            .map(char::from)
+            .filter(|c| !c.is_ascii_alphanumeric() && pred(&format!("a{c}a")))
+            .collect()
+    }
+
+    #[test]
+    fn the_dial_message_lists_exactly_the_punctuation_the_check_accepts() {
+        assert_eq!(quoted_chars(DIAL_RULE), accepted_punctuation(is_safe_dial));
+        assert!(DIAL_RULE.contains("ASCII letters"));
+        assert!(DIAL_RULE.contains("must not start with '-'"));
+        assert!(!is_safe_dial("-a"));
+        // A non-ASCII letter or digit looks alphanumeric but is refused.
+        assert!(!is_safe_dial("aèa") && !is_safe_dial("a٣a"));
+    }
+
+    #[test]
+    fn the_model_message_lists_exactly_the_punctuation_the_check_accepts() {
+        assert_eq!(quoted_chars(MODEL_RULE), accepted_punctuation(is_safe_model));
+        assert!(MODEL_RULE.contains("ASCII letters"));
+        assert!(MODEL_RULE.contains("must not start with '-'"));
+        assert!(!is_safe_model("-a"));
+        assert!(!is_safe_model("aèa") && !is_safe_model("a٣a"));
+    }
+
+    // The leading-dash rejection is what the old text left out: `-rf` is built only from
+    // listed characters, so the message must say why it is refused.
+    #[test]
+    fn a_refusal_carries_the_value_and_the_rule_text() {
+        let model = build_launch_string(&spec("-rf", "", "", "", ""), "claude").unwrap_err();
+        assert!(model.contains("\"-rf\"") && model.ends_with(MODEL_RULE), "{model}");
+        let mode = build_launch_string(&spec("opus", "-rf", "", "", ""), "claude").unwrap_err();
+        assert!(mode.starts_with("Unsafe mode value"), "{mode}");
+        assert!(mode.contains("\"-rf\"") && mode.ends_with(DIAL_RULE), "{mode}");
     }
 
     #[test]

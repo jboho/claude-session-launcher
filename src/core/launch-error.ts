@@ -1,0 +1,15 @@
+/** Longest launch-failure text shown in the toast; a terminal's stderr can run to many lines. */
+export const LAUNCH_ERROR_MAX = 240;
+
+/**
+ * Toast text for a rejected `launch` call. Tauri rejects an `invoke` with the Rust
+ * `Err(String)` as a plain string, so that string is the reason. Anything else (an Error, an
+ * empty or missing value) falls back to a generic line rather than printing "undefined".
+ */
+export function launchFailureMessage(err: unknown): string {
+  const raw = typeof err === "string" ? err : err instanceof Error ? err.message : "";
+  const text = raw.replace(/\s+/g, " ").trim();
+  if (!text) return "Launch failed";
+  const clipped = text.length > LAUNCH_ERROR_MAX ? `${text.slice(0, LAUNCH_ERROR_MAX - 1)}…` : text;
+  return `Launch failed: ${clipped}`;
+}
