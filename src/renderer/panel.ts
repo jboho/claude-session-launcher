@@ -12,6 +12,7 @@ import {
 } from "../core/types.js";
 import { validatePreset, isValidModelValue, MODEL_VALUE_RULE } from "../core/validate.js";
 import { eventToAccelerator } from "../core/accelerator.js";
+import { launchFailureMessage } from "../core/launch-error.js";
 import "./bridge.js";
 
 declare global {
@@ -364,20 +365,21 @@ function syncInputs(): void {
 }
 
 let toastT: ReturnType<typeof setTimeout>;
-function toast(msg: string): void {
+function toast(msg: string, ms = 2400): void {
   const t = $("toast");
   t.textContent = msg;
   t.classList.add("show");
   clearTimeout(toastT);
-  toastT = setTimeout(() => t.classList.remove("show"), 2400);
+  toastT = setTimeout(() => t.classList.remove("show"), ms);
 }
 
 async function launch(spec: LaunchSpec, name: string): Promise<void> {
   toast(`Launching ${name || "session"}…`);
   try {
     await window.launcher.launch(spec);
-  } catch {
-    toast("Launch failed — see dialog");
+  } catch (err) {
+    // A failure reason is a sentence to read, so it stays up longer than a status toast.
+    toast(launchFailureMessage(err), 8000);
   }
 }
 
