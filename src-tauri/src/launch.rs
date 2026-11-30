@@ -365,11 +365,10 @@ mod tests {
         assert_eq!(build_launch_string(&s, "claude").unwrap(), "claude --model opus");
     }
 
-    // The model-only and mode-only tests above leave the other fields unchecked. `wd` and
-    // `cmd` come straight from the composer or a hand-edited preset, so each field's trim
-    // is pinned on its own.
+    // The two tests above pad one field each. `wd` and `cmd` come straight from the
+    // composer or a hand-edited preset, so this one pads all five in a single string.
     #[test]
-    fn padding_around_every_field_is_trimmed() {
+    fn padding_around_model_mode_effort_wd_and_cmd_is_trimmed() {
         let s = spec(" opus ", " plan ", " high ", " ~/Code ", " hello ");
         assert_eq!(
             build_launch_string(&s, "claude").unwrap(),
@@ -384,6 +383,27 @@ mod tests {
         assert_eq!(built(spec("opus", "", "  ", "", "")), "claude --model opus");
         assert_eq!(built(spec("opus", "", "", "   ", "")), "claude --model opus");
         assert_eq!(built(spec("opus", "", "", "", "   ")), "claude --model opus");
+    }
+
+    #[test]
+    fn padding_around_the_output_style_and_thinking_budget_is_trimmed() {
+        let s = LaunchSpec {
+            output_style: " Concise ".into(),
+            thinking_budget: " 0 ".into(),
+            ..spec("opus", "", "", "", "")
+        };
+        assert_eq!(
+            build_launch_string(&s, "claude").unwrap(),
+            r#"MAX_THINKING_TOKENS=0 claude --model opus --settings '{"outputStyle":"Concise"}'"#
+        );
+    }
+
+    #[test]
+    fn a_whitespace_only_output_style_or_thinking_budget_counts_as_unset() {
+        let styled = LaunchSpec { output_style: "   ".into(), ..spec("opus", "", "", "", "") };
+        assert_eq!(build_launch_string(&styled, "claude").unwrap(), "claude --model opus");
+        let budgeted = LaunchSpec { thinking_budget: "  ".into(), ..spec("opus", "", "", "", "") };
+        assert_eq!(build_launch_string(&budgeted, "claude").unwrap(), "claude --model opus");
     }
 
     // --- Additional requirement 6: unicode in `cmd` and `wd` passes through unmangled. ---
@@ -458,8 +478,8 @@ mod tests {
 
     // --- Full-builder cases ---
 
-    // A realistic hyphenated, dotted model id goes through the full builder, not just the
-    // raw is_safe_dial charset check.
+    // A realistic dated model id goes through the full builder, not just the raw
+    // is_safe_model charset check.
     #[test]
     fn allows_a_real_hyphenated_dotted_model_id_through_the_full_builder() {
         let s = spec("claude-haiku-4-5-20251001", "auto", "high", "", "");
