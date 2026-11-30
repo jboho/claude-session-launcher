@@ -64,21 +64,30 @@ describe("isValidModelValue", () => {
     // Bare chars trail a metachar — anchoring at BOTH ends must reject this.
     expect(isValidModelValue("evil opus")).toBe(false);
   });
-  test("rejects non-ASCII letters", () => {
+  test("the error message says A-Z a-z 0-9, and the rule accepts every ASCII letter and digit", () => {
+    expect(MODEL_VALUE_RULE).toContain("A-Z a-z 0-9");
+    for (const c of "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789") {
+      expect(isValidModelValue(c)).toBe(true);
+    }
     expect(isValidModelValue("modèle")).toBe(false);
   });
   test("the error message lists exactly the punctuation the rule accepts", () => {
     // The Settings toast shows MODEL_VALUE_RULE; probing the regex keeps the message in step with it.
-    // The message lists each character as its own word, so match whole words, not substrings.
-    const punctuation = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
-    const accepted = [...punctuation].filter((c) => isValidModelValue(`a${c}a`));
+    // Each accepted character is its own word in the message. The probe covers every non-alphanumeric
+    // ASCII character, control characters included.
+    const ascii = Array.from({ length: 128 }, (_, i) => String.fromCharCode(i));
+    const accepted = ascii.filter((c) => !/[A-Za-z0-9]/.test(c) && isValidModelValue(`a${c}a`));
     const listed = MODEL_VALUE_RULE.split(/\s+/).filter((w) => w.length === 1 && !/[A-Za-z0-9]/.test(w));
     expect(listed.sort()).toEqual(accepted.sort());
   });
   test("the error message states the leading-dash and empty-value rules", () => {
-    expect(isValidModelValue("-a")).toBe(false);
+    // The wording is pinned on purpose: dropping either sentence should fail here.
     expect(MODEL_VALUE_RULE).toContain("No leading dash");
-    expect(isValidModelValue("")).toBe(false);
+    expect(isValidModelValue("-a")).toBe(false);
+    // Position matters only for a dash in first place; every listed character is fine last.
+    for (const c of "._[]") expect(isValidModelValue(`${c}a`)).toBe(true);
+    for (const c of "-._[]") expect(isValidModelValue(`a${c}`)).toBe(true);
     expect(MODEL_VALUE_RULE).toContain("Not empty");
+    expect(isValidModelValue("")).toBe(false);
   });
 });
