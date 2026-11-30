@@ -44,8 +44,11 @@ export function validatePreset(preset: Preset): ValidationResult {
  */
 export const MODEL_VALUE_RE = /^(?!-)[A-Za-z0-9._[\]-]+$/;
 
-/** The Settings toast text for a value MODEL_VALUE_RE rejects; a test keeps it in step with the regex. */
-export const MODEL_VALUE_RULE = "Model value: letters, digits and . _ - [ ] only. No spaces, and no leading -";
+/**
+ * The Settings toast text for a value MODEL_VALUE_RE rejects. The punctuation characters
+ * are the standalone one-character words; a test checks they are exactly the ones the regex accepts.
+ */
+export const MODEL_VALUE_RULE = "Model value: A-Z a-z 0-9 . _ - [ ] only. No leading dash. Not empty.";
 
 export function isValidModelValue(value: string): boolean {
   return MODEL_VALUE_RE.test(value.trim());

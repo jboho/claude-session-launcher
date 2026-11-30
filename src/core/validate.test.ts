@@ -64,11 +64,21 @@ describe("isValidModelValue", () => {
     // Bare chars trail a metachar — anchoring at BOTH ends must reject this.
     expect(isValidModelValue("evil opus")).toBe(false);
   });
-  test("the error message names every punctuation character the rule accepts", () => {
+  test("rejects non-ASCII letters", () => {
+    expect(isValidModelValue("modèle")).toBe(false);
+  });
+  test("the error message lists exactly the punctuation the rule accepts", () => {
     // The Settings toast shows MODEL_VALUE_RULE; probing the regex keeps the message in step with it.
+    // The message lists each character as its own word, so match whole words, not substrings.
     const punctuation = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
     const accepted = [...punctuation].filter((c) => isValidModelValue(`a${c}a`));
-    expect(accepted).toEqual(["-", ".", "[", "]", "_"]);
-    for (const c of accepted) expect(MODEL_VALUE_RULE).toContain(c);
+    const listed = MODEL_VALUE_RULE.split(/\s+/).filter((w) => w.length === 1 && !/[A-Za-z0-9]/.test(w));
+    expect(listed.sort()).toEqual(accepted.sort());
+  });
+  test("the error message states the leading-dash and empty-value rules", () => {
+    expect(isValidModelValue("-a")).toBe(false);
+    expect(MODEL_VALUE_RULE).toContain("No leading dash");
+    expect(isValidModelValue("")).toBe(false);
+    expect(MODEL_VALUE_RULE).toContain("Not empty");
   });
 });
