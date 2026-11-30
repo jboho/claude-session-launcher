@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { validatePreset, isValidModelValue } from "./validate.js";
+import { validatePreset, isValidModelValue, MODEL_VALUE_RULE } from "./validate.js";
 import { emptyPreset } from "./types.js";
 
 const preset = (over = {}) => ({ ...emptyPreset(), ...over });
@@ -63,5 +63,12 @@ describe("isValidModelValue", () => {
     expect(isValidModelValue("opus$(whoami)")).toBe(false);
     // Bare chars trail a metachar — anchoring at BOTH ends must reject this.
     expect(isValidModelValue("evil opus")).toBe(false);
+  });
+  test("the error message names every punctuation character the rule accepts", () => {
+    // The Settings toast shows MODEL_VALUE_RULE; probing the regex keeps the message in step with it.
+    const punctuation = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~";
+    const accepted = [...punctuation].filter((c) => isValidModelValue(`a${c}a`));
+    expect(accepted).toEqual(["-", ".", "[", "]", "_"]);
+    for (const c of accepted) expect(MODEL_VALUE_RULE).toContain(c);
   });
 });

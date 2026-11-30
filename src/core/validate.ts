@@ -44,6 +44,9 @@ export function validatePreset(preset: Preset): ValidationResult {
  */
 export const MODEL_VALUE_RE = /^(?!-)[A-Za-z0-9._[\]-]+$/;
 
+/** The Settings toast text for a value MODEL_VALUE_RE rejects; a test keeps it in step with the regex. */
+export const MODEL_VALUE_RULE = "Model value: letters, digits and . _ - [ ] only. No spaces, and no leading -";
+
 export function isValidModelValue(value: string): boolean {
   return MODEL_VALUE_RE.test(value.trim());
 }

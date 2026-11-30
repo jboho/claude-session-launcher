@@ -10,7 +10,7 @@ import {
   type Preset,
   type Settings,
 } from "../core/types.js";
-import { validatePreset, isValidModelValue } from "../core/validate.js";
+import { validatePreset, isValidModelValue, MODEL_VALUE_RULE } from "../core/validate.js";
 import { eventToAccelerator } from "../core/accelerator.js";
 import "./bridge.js";
 
@@ -292,7 +292,7 @@ function applyModels(): void {
     next.push({ value, label });
   }
   if (bad) {
-    toast("Model value must be letters/digits/._- (no spaces or brackets)");
+    toast(MODEL_VALUE_RULE);
     return;
   }
   settings.models = next;
