@@ -127,6 +127,12 @@
   .cmd-field .glabel { flex:0 0 48px; font-size:10px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); }
   .cmd-field input { flex:1; min-width:0; padding:8px 10px; height:38px; border:1.5px solid var(--border); border-radius:9px;
     background:var(--btn); color:var(--text); font:inherit; font-size:12.5px; }
+  .cmd-field .cmd-toggle { border:none; background:transparent; padding:0; cursor:pointer; text-align:left;
+    font:inherit; font-size:10px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); }
+  .cmd-field .cmd-toggle:hover { color:var(--accent); }
+  .cmd-toggle .chev { display:inline-block; width:10px; }
+  .cmd-toggle .dot { color:var(--accent); margin-left:3px; }
+  .cmd-field.collapsed input { display:none; }
   .cmd-field input:focus { outline:none; border-color:var(--accent); }
 
   /* Delete a preset */

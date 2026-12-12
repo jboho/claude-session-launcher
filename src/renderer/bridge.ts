@@ -54,6 +54,7 @@ function installTauriBridge(): void {
     setHotkey: (accelerator: string): Promise<string> => invoke("set_hotkey", { accelerator }),
     addStarterPresets: (): Promise<Preset[]> => invoke("add_starter_presets"),
     runAutoModeCritique: (): Promise<void> => invoke("run_auto_mode_critique"),
+    setPanelHeight: (height: number): Promise<void> => invoke("set_panel_height", { height }),
   };
 }
 

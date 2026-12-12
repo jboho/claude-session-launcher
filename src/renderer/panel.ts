@@ -33,6 +33,7 @@ declare global {
       setHotkey(accel: string): Promise<string>;
       addStarterPresets(): Promise<Preset[]>;
       runAutoModeCritique(): Promise<void>;
+      setPanelHeight(height: number): Promise<void>;
     };
   }
 }
@@ -174,6 +175,7 @@ function presetEl(p: Preset, plain: boolean): HTMLElement {
       composer.wd = p.wd;
       composer.cmd = p.cmd;
       ($("cmd") as HTMLInputElement).value = p.cmd;
+      updateCmdDot();
       renderDials();
       renderPreview();
       toast(`Loaded ${p.name}`);
@@ -358,10 +360,46 @@ function closeSettings(): void {
   void refreshClaudeStatus();
 }
 
+// The command field's collapsed state is pure UI, so it lives in localStorage rather than
+// settings.json. The window is 640px tall expanded; collapsing shrinks it by the field's height.
+const CMD_COLLAPSED_KEY = "cmdCollapsed";
+const PANEL_HEIGHT = 640;
+
+function initCmdToggle(): void {
+  const field = document.querySelector(".cmd-field") as HTMLElement;
+  const toggle = $("cmd-toggle");
+  const chev = toggle.querySelector(".chev") as HTMLElement;
+  // Measured while expanded (the field is still visible here): its height plus the 11px margin above it.
+  const saved = field.offsetHeight + 11;
+  const apply = (collapsed: boolean, resize: boolean): void => {
+    field.classList.toggle("collapsed", collapsed);
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    toggle.title = collapsed ? "Expand the command field" : "Collapse the command field";
+    chev.textContent = collapsed ? "▸" : "▾";
+    updateCmdDot();
+    if (resize || collapsed) void window.launcher.setPanelHeight(collapsed ? PANEL_HEIGHT - saved : PANEL_HEIGHT).catch(() => {});
+  };
+  let collapsed = false;
+  try { collapsed = localStorage.getItem(CMD_COLLAPSED_KEY) === "1"; } catch { /* storage unavailable */ }
+  apply(collapsed, false);
+  toggle.onclick = () => {
+    collapsed = !collapsed;
+    try { localStorage.setItem(CMD_COLLAPSED_KEY, collapsed ? "1" : "0"); } catch { /* storage unavailable */ }
+    apply(collapsed, true);
+  };
+}
+
+// A dot beside the label tells the user a hidden command is still part of the launch.
+function updateCmdDot(): void {
+  const collapsed = document.querySelector(".cmd-field")?.classList.contains("collapsed") ?? false;
+  ($("cmd-dot") as HTMLElement).hidden = !(collapsed && composer.cmd.trim() !== "");
+}
+
 function syncInputs(): void {
   ($("s-wd") as HTMLInputElement).value = settings.wd;
   ($("s-claude") as HTMLInputElement).value = settings.claudeBinary;
   ($("cmd") as HTMLInputElement).value = composer.cmd;
+  updateCmdDot();
 }
 
 let toastT: ReturnType<typeof setTimeout>;
@@ -459,8 +497,10 @@ async function init(): Promise<void> {
   };
   ($("cmd") as HTMLInputElement).oninput = () => {
     composer.cmd = ($("cmd") as HTMLInputElement).value;
+    updateCmdDot();
     renderPreview();
   };
+  initCmdToggle();
   $("copy-preview").onclick = async () => {
     const text = $("preview").textContent ?? "";
     if (!text) return;
