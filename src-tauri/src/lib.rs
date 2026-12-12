@@ -102,6 +102,7 @@ fn set_hotkey(app: tauri::AppHandle, accelerator: String) -> String {
 
 /// Resize the panel to the height the renderer asks for, keeping the 460px width. The panel
 /// hangs below the menu bar, so growing or shrinking the bottom edge is what the user expects.
+/// 460 matches `tauri.conf.json`.
 #[tauri::command]
 fn set_panel_height(window: WebviewWindow, height: f64) -> Result<(), String> {
     let h = crate::position::clamp_panel_height(height);
