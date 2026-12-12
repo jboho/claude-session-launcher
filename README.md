@@ -48,7 +48,7 @@ The **settings** screen picks your terminal, edits the model list, and sets a de
 
 - **Dials for every launch** — Model, Mode (Plan, Auto, Accept, Don't Ask), Effort (Low to Max), and output Style.
 - **Live command preview** — The exact `claude ...` command is shown before you launch it and can be copied. The preview comes from the same Rust code that runs the launch, so it can't drift from what actually runs.
-- **Presets** — Save, edit and delete named combinations, including their working directory and command. Starter presets are seeded on first run.
+- **Presets** — Save, edit and delete named combinations, including their working directory and command. Drag a preset to put the list in your own order. Starter presets are seeded on first run.
 - **Inline command** — Optionally pass a prompt or slash command to run as soon as the session starts.
 - **Two ways to summon** — Global hotkey (default **Option+W**, configurable) or the menu-bar icon. The app has no Dock icon.
 - **Terminals** — iTerm, Apple Terminal and Ghostty. Only terminals installed on your machine are offered.

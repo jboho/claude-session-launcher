@@ -100,6 +100,21 @@ pub fn save_presets(presets: &[Preset], file: &Path) -> Result<(), String> {
     atomic_write(file, &json)
 }
 
+/// Order `presets` by `ids`. A preset the id list doesn't name (added since the panel last
+/// loaded) keeps its place after the named ones, so a stale list can never drop a preset.
+/// Ids matching no preset, and repeats of an id, are ignored.
+pub fn reorder_presets(presets: Vec<Preset>, ids: &[String]) -> Vec<Preset> {
+    let mut rest = presets;
+    let mut out = Vec::with_capacity(rest.len());
+    for id in ids {
+        if let Some(i) = rest.iter().position(|p| &p.id == id) {
+            out.push(rest.remove(i));
+        }
+    }
+    out.extend(rest);
+    out
+}
+
 /// The presets a fresh install starts with (was `STARTER_PRESETS` in the old TS core, seeded
 /// by the now-removed Electron `seed.ts`). ids are minted here at seed time.
 pub fn starter_presets() -> Vec<Preset> {
@@ -201,6 +216,61 @@ mod tests {
         let loaded = load_presets(&file).unwrap();
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].name, "Plan");
+    }
+
+    fn named(id: &str) -> Preset {
+        Preset { id: id.into(), name: id.to_uppercase(), ..Default::default() }
+    }
+
+    fn ids_of(presets: &[Preset]) -> Vec<&str> {
+        presets.iter().map(|p| p.id.as_str()).collect()
+    }
+
+    fn strings(ids: &[&str]) -> Vec<String> {
+        ids.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn reorder_follows_the_given_id_order() {
+        let out = reorder_presets(vec![named("a"), named("b"), named("c")], &strings(&["c", "a", "b"]));
+        assert_eq!(ids_of(&out), ["c", "a", "b"]);
+    }
+
+    #[test]
+    fn reorder_keeps_a_preset_missing_from_the_ids_at_the_end() {
+        // A preset added after the panel last loaded must not be lost by a stale id list.
+        let out = reorder_presets(vec![named("a"), named("b"), named("c")], &strings(&["c", "a"]));
+        assert_eq!(ids_of(&out), ["c", "a", "b"]);
+    }
+
+    #[test]
+    fn reorder_ignores_ids_that_match_no_preset() {
+        let out = reorder_presets(vec![named("a"), named("b")], &strings(&["x", "b", "a"]));
+        assert_eq!(ids_of(&out), ["b", "a"]);
+    }
+
+    #[test]
+    fn reorder_uses_the_first_occurrence_of_a_repeated_id() {
+        let out = reorder_presets(vec![named("a"), named("b")], &strings(&["b", "b", "a"]));
+        assert_eq!(ids_of(&out), ["b", "a"]);
+    }
+
+    #[test]
+    fn reorder_leaves_the_preset_contents_untouched() {
+        let mut a = named("a");
+        a.cmd = "/plan".into();
+        let out = reorder_presets(vec![a, named("b")], &strings(&["b", "a"]));
+        assert_eq!(ids_of(&out), ["b", "a"]);
+        assert_eq!((out[1].name.as_str(), out[1].cmd.as_str()), ("A", "/plan"));
+    }
+
+    #[test]
+    fn a_reordered_list_keeps_its_order_after_save_and_load() {
+        let dir = tempdir();
+        let file = dir.join("presets.json");
+        let reordered = reorder_presets(vec![named("a"), named("b"), named("c")], &strings(&["b", "c", "a"]));
+        save_presets(&reordered, &file).unwrap();
+        assert_eq!(ids_of(&load_presets(&file).unwrap()), ["b", "c", "a"]);
     }
 
     #[test]

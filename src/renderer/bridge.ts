@@ -44,6 +44,7 @@ function installTauriBridge(): void {
     getPresets: (): Promise<Preset[]> => invoke("get_presets"),
     upsertPreset: (preset: Preset): Promise<Preset[]> => invoke("upsert_preset", { preset }),
     removePreset: (id: string): Promise<Preset[]> => invoke("remove_preset", { id }),
+    reorderPresets: (ids: string[]): Promise<Preset[]> => invoke("reorder_presets_cmd", { ids }),
     getSettings: (): Promise<Settings> => invoke("get_settings"),
     saveSettings: (settings: Settings): Promise<Settings> => invoke("save_settings_cmd", { settings }),
     launch: (spec: LaunchSpec): Promise<void> => invoke("launch", { spec }),

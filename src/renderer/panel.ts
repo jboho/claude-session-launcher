@@ -13,6 +13,7 @@ import {
 import { validatePreset, isValidModelValue, MODEL_VALUE_RULE } from "../core/validate.js";
 import { eventToAccelerator } from "../core/accelerator.js";
 import { launchFailureMessage } from "../core/launch-error.js";
+import { moveId } from "../core/reorder.js";
 import "./bridge.js";
 
 declare global {
@@ -21,6 +22,7 @@ declare global {
       getPresets(): Promise<Preset[]>;
       upsertPreset(p: Preset): Promise<Preset[]>;
       removePreset(id: string): Promise<Preset[]>;
+      reorderPresets(ids: string[]): Promise<Preset[]>;
       getSettings(): Promise<Settings>;
       saveSettings(s: Settings): Promise<Settings>;
       launch(spec: LaunchSpec): Promise<void>;
@@ -161,6 +163,7 @@ function presetEl(p: Preset, plain: boolean): HTMLElement {
   go.onclick = () => launch(launchSpecOf(p), p.name);
   el.appendChild(go);
   if (!plain) {
+    makeDraggable(el, p.id);
     const ed = document.createElement("button");
     ed.className = "edit";
     ed.textContent = "✎";
@@ -191,6 +194,58 @@ function presetEl(p: Preset, plain: boolean): HTMLElement {
     el.appendChild(del);
   }
   return el;
+}
+
+// The id of the preset being dragged; null when no drag is under way.
+let dragId: string | null = null;
+
+function makeDraggable(el: HTMLElement, id: string): void {
+  el.draggable = true;
+  el.addEventListener("dragstart", (e) => {
+    dragId = id;
+    e.dataTransfer!.effectAllowed = "move";
+    // WebKit starts a drag only when some data is set.
+    e.dataTransfer!.setData("text/plain", id);
+    el.classList.add("dragging");
+  });
+  el.addEventListener("dragend", () => {
+    dragId = null;
+    el.classList.remove("dragging");
+    clearDropTargets();
+  });
+  el.addEventListener("dragover", (e) => {
+    if (dragId === null || dragId === id) return;
+    e.preventDefault();
+    e.dataTransfer!.dropEffect = "move";
+    clearDropTargets();
+    el.classList.add("drop-target");
+  });
+  el.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const from = dragId;
+    dragId = null;
+    if (from !== null && from !== id) void reorderPresets(from, id);
+  });
+}
+
+function clearDropTargets(): void {
+  $("presets").querySelectorAll(".drop-target").forEach((t) => t.classList.remove("drop-target"));
+}
+
+// Shows the new order at once, then saves it; a failed save puts the old order back.
+async function reorderPresets(fromId: string, toId: string): Promise<void> {
+  const before = presets;
+  const ids = moveId(before.map((p) => p.id), fromId, toId);
+  const byId = new Map(before.map((p) => [p.id, p]));
+  presets = ids.map((id) => byId.get(id)!);
+  renderPresets();
+  try {
+    presets = await window.launcher.reorderPresets(ids);
+  } catch {
+    presets = before;
+    toast("Couldn't save the new order");
+  }
+  renderPresets();
 }
 
 async function deletePreset(p: Preset): Promise<void> {
