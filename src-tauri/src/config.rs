@@ -79,41 +79,35 @@ pub fn load_presets(file: &Path) -> Result<Vec<Preset>, String> {
     };
     let parsed: serde_json::Value = serde_json::from_str(&raw)
         .map_err(|e| format!("Presets file {} is not valid JSON: {e}", file.display()))?;
-    let mut items = parsed;
-    let list = items.as_array_mut()
+    let items = parsed.as_array()
         .ok_or_else(|| format!("Presets file {} must be a JSON array of presets.", file.display()))?;
 
-    // Give an entry with no usable id one in the raw JSON, so the file can be saved back with
-    // only the id added (unknown fields and entries this app skips stay as the user wrote them).
-    let mut minted = false;
-    for raw in list.iter_mut() {
-        if let Some(obj) = raw.as_object_mut() {
-            let has_id = obj.get("id").and_then(|v| v.as_str()).is_some_and(|s| !s.is_empty());
-            if !has_id {
-                obj.insert("id".into(), uuid::Uuid::new_v4().to_string().into());
-                minted = true;
-            }
-        }
-    }
-
-    // Save a minted id so every later load returns the same one; otherwise the panel's id
-    // never matches what reorder/remove/save see when they load again. Best effort: a
-    // read-only config still loads, and just mints again next time.
-    if minted {
-        if let Ok(json) = serde_json::to_string_pretty(&items) {
-            let _ = atomic_write(file, &json);
-        }
-    }
-
-    Ok(items.as_array().into_iter().flatten().filter_map(|raw| {
+    let mut presets: Vec<Preset> = items.iter().filter_map(|raw| {
         // A malformed non-object element (e.g. `42`) would otherwise deserialize-fail
         // and fall through to Preset::default() via unwrap_or_default(), silently
-        // inserting a phantom blank preset with a freshly minted UUID. Skip it instead.
+        // inserting a phantom blank preset. Skip it instead.
         if !raw.is_object() {
             return None;
         }
         Some(serde_json::from_value(raw.clone()).unwrap_or_default())
-    }).collect())
+    }).collect();
+
+    // A preset with no id gets a placeholder that depends only on the file's contents, so the
+    // panel and the reorder/remove/save commands (each loads the file on its own) agree on it.
+    // Loading never writes the file; the id is saved the next time any of those commands saves.
+    let mut used: std::collections::HashSet<String> =
+        presets.iter().filter(|p| !p.id.is_empty()).map(|p| p.id.clone()).collect();
+    let mut next = 0;
+    for p in presets.iter_mut().filter(|p| p.id.is_empty()) {
+        let id = loop {
+            let candidate = format!("unsaved-{next}");
+            next += 1;
+            if !used.contains(&candidate) { break candidate; }
+        };
+        used.insert(id.clone());
+        p.id = id;
+    }
+    Ok(presets)
 }
 
 pub fn save_presets(presets: &[Preset], file: &Path) -> Result<(), String> {
@@ -325,40 +319,33 @@ mod tests {
     }
 
     #[test]
-    fn saving_a_minted_id_changes_nothing_else_in_the_file() {
+    fn loading_never_writes_the_presets_file() {
         let dir = tempdir();
         let file = dir.join("presets.json");
-        std::fs::write(&file, r#"[{"name":"X","extra":1}, 42]"#).unwrap();
-        let loaded = load_presets(&file).unwrap();
-        let on_disk: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-        assert_eq!(on_disk[0]["extra"], 1, "a field this app does not know must survive");
-        assert_eq!(on_disk[1], 42, "a non-object entry must survive");
-        assert_eq!(on_disk[0]["id"], loaded[0].id.as_str());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_config_dir_that_cannot_be_written_still_loads_the_presets() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = tempdir();
-        let file = dir.join("presets.json");
-        std::fs::write(&file, r#"[{"name":"X"}]"#).unwrap();
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
-        let loaded = load_presets(&file);
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let loaded = loaded.unwrap();
-        assert_eq!(loaded.len(), 1);
-        assert!(!loaded[0].id.is_empty());
-    }
-
-    #[test]
-    fn a_file_whose_entries_all_have_ids_is_not_rewritten_on_load() {
-        let dir = tempdir();
-        let file = dir.join("presets.json");
-        let original = r#"[{"id":"a","name":"X","worktree":true}]"#;
+        let original = r#"[{"name":"X","extra":1}, 42, {"id":"a","name":"Y"}]"#;
         std::fs::write(&file, original).unwrap();
         load_presets(&file).unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), original);
+    }
+
+    #[test]
+    fn an_empty_string_id_is_replaced_and_stays_the_same_on_every_load() {
+        let dir = tempdir();
+        let file = dir.join("presets.json");
+        std::fs::write(&file, r#"[{"id":"","name":"X"}]"#).unwrap();
+        let first = load_presets(&file).unwrap();
+        assert!(!first[0].id.is_empty());
+        assert_eq!(ids_of(&first), ids_of(&load_presets(&file).unwrap()));
+    }
+
+    #[test]
+    fn ids_given_to_presets_with_none_never_collide_with_each_other_or_an_existing_id() {
+        let dir = tempdir();
+        let file = dir.join("presets.json");
+        std::fs::write(&file, r#"[{"id":"unsaved-1","name":"A"},{"name":"B"},{"name":"C"}]"#).unwrap();
+        let ids: std::collections::HashSet<String> =
+            load_presets(&file).unwrap().into_iter().map(|p| p.id).collect();
+        assert_eq!(ids.len(), 3);
     }
 
     #[test]
@@ -499,10 +486,14 @@ mod tests {
 
     /// A unique temp dir without a dev-dependency.
     fn tempdir() -> PathBuf {
+        // The counter keeps parallel tests apart: the clock alone can return the same
+        // value to two threads, and they would then share one folder.
+        static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let base = std::env::temp_dir().join(format!(
-            "csl-test-{}-{}",
+            "csl-test-{}-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos(),
+            COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
         std::fs::create_dir_all(&base).unwrap();
         base

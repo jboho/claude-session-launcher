@@ -251,8 +251,10 @@ function clearDropTargets(): void {
 // Tauri's own drag handler is off (see tauri.conf.json), so without this the webview would
 // navigate to a file, link or URL text dropped on the panel and replace its UI. Which drags
 // to cancel is decided by shouldBlockDrop.
+const EDITABLE_TEXT =
+  "input:not([type=checkbox]):not([type=radio]):not([readonly]):not([disabled]), textarea:not([readonly]):not([disabled])";
 const overTextField = (e: DragEvent): boolean =>
-  e.target instanceof Element && e.target.closest("input, textarea") !== null;
+  e.target instanceof Element && e.target.closest(EDITABLE_TEXT) !== null;
 document.addEventListener("dragover", (e) => {
   if (!shouldBlockDrop(dragTypes(e), overTextField(e))) return;
   e.preventDefault();

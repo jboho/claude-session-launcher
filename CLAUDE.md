@@ -119,9 +119,9 @@ Settings load merges over defaults so new fields migrate silently; the on-disk f
 byte-compatible with what the old Electron app wrote, so existing configs keep working. On first
 run (no `presets.json` yet) a starter set is seeded and written — `config.rs::load_or_seed_presets`
 / `starter_presets`, behind the `get_presets` command; an existing (even empty) file is never
-re-seeded. A load that finds a preset with no `id` saves the minted id back to the file
-(`config.rs::load_presets`, best effort; only the `id` is added), so reorder/delete/save see the
-same id the panel showed.
+re-seeded. A preset with no `id` gets a placeholder `unsaved-N` id on load
+(`config.rs::load_presets`), the same on every load of the same file, so reorder/delete/save see
+the id the panel showed; loading never writes the file, and the id is saved with the next save.
 
 Distribution = a macOS DMG built by the Tauri bundler; no servers. CI (`ci.yml`), tagged release (`release.yml`), local signed builds, install, and signing/notarization are all in the deployment note.
 
