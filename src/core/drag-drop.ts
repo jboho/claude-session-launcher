@@ -12,5 +12,6 @@ export const PRESET_DRAG_TYPE = "application/x-claude-launcher-preset";
 export function shouldBlockDrop(types: readonly string[], overTextField: boolean): boolean {
   if (types.includes(PRESET_DRAG_TYPE)) return false;
   const isFileOrLink = types.includes("Files") || types.includes("text/uri-list");
-  return isFileOrLink || !overTextField;
+  const isPlainText = types.includes("text/plain");
+  return isFileOrLink || !(overTextField && isPlainText);
 }

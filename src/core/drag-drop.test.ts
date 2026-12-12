@@ -27,7 +27,13 @@ describe("shouldBlockDrop", () => {
     expect(shouldBlockDrop(["text/plain", "text/html"], true)).toBe(false);
   });
 
-  test("a drag with no known type is blocked", () => {
+  test("a drag with no known type is blocked, even over a text field", () => {
     expect(shouldBlockDrop([], false)).toBe(true);
+    expect(shouldBlockDrop([], true)).toBe(true);
+  });
+
+  test("a drag with no plain text is blocked over a text field", () => {
+    expect(shouldBlockDrop(["text/html"], true)).toBe(true);
+    expect(shouldBlockDrop(["application/x-other"], true)).toBe(true);
   });
 });

@@ -79,32 +79,41 @@ pub fn load_presets(file: &Path) -> Result<Vec<Preset>, String> {
     };
     let parsed: serde_json::Value = serde_json::from_str(&raw)
         .map_err(|e| format!("Presets file {} is not valid JSON: {e}", file.display()))?;
-    let items = parsed.as_array()
+    let mut items = parsed;
+    let list = items.as_array_mut()
         .ok_or_else(|| format!("Presets file {} must be a JSON array of presets.", file.display()))?;
 
+    // Give an entry with no usable id one in the raw JSON, so the file can be saved back with
+    // only the id added (unknown fields and entries this app skips stay as the user wrote them).
     let mut minted = false;
-    let presets: Vec<Preset> = items.iter().filter_map(|raw| {
+    for raw in list.iter_mut() {
+        if let Some(obj) = raw.as_object_mut() {
+            let has_id = obj.get("id").and_then(|v| v.as_str()).is_some_and(|s| !s.is_empty());
+            if !has_id {
+                obj.insert("id".into(), uuid::Uuid::new_v4().to_string().into());
+                minted = true;
+            }
+        }
+    }
+
+    // Save a minted id so every later load returns the same one; otherwise the panel's id
+    // never matches what reorder/remove/save see when they load again. Best effort: a
+    // read-only config still loads, and just mints again next time.
+    if minted {
+        if let Ok(json) = serde_json::to_string_pretty(&items) {
+            let _ = atomic_write(file, &json);
+        }
+    }
+
+    Ok(items.as_array().into_iter().flatten().filter_map(|raw| {
         // A malformed non-object element (e.g. `42`) would otherwise deserialize-fail
         // and fall through to Preset::default() via unwrap_or_default(), silently
         // inserting a phantom blank preset with a freshly minted UUID. Skip it instead.
         if !raw.is_object() {
             return None;
         }
-        let mut p: Preset = serde_json::from_value(raw.clone()).unwrap_or_default();
-        if p.id.is_empty() {
-            p.id = uuid::Uuid::new_v4().to_string();
-            minted = true;
-        }
-        Some(p)
-    }).collect();
-
-    // Save a minted id so every later load returns the same one; otherwise the panel's id
-    // never matches what reorder/remove/save see when they load again. Best effort: a
-    // read-only config still loads, and just mints again next time.
-    if minted {
-        let _ = save_presets(&presets, file);
-    }
-    Ok(presets)
+        Some(serde_json::from_value(raw.clone()).unwrap_or_default())
+    }).collect())
 }
 
 pub fn save_presets(presets: &[Preset], file: &Path) -> Result<(), String> {
@@ -313,6 +322,33 @@ mod tests {
         let names: Vec<String> =
             reorder_presets(load_presets(&file).unwrap(), &swapped).into_iter().map(|p| p.name).collect();
         assert_eq!(names, ["Y", "X"]);
+    }
+
+    #[test]
+    fn saving_a_minted_id_changes_nothing_else_in_the_file() {
+        let dir = tempdir();
+        let file = dir.join("presets.json");
+        std::fs::write(&file, r#"[{"name":"X","extra":1}, 42]"#).unwrap();
+        let loaded = load_presets(&file).unwrap();
+        let on_disk: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(on_disk[0]["extra"], 1, "a field this app does not know must survive");
+        assert_eq!(on_disk[1], 42, "a non-object entry must survive");
+        assert_eq!(on_disk[0]["id"], loaded[0].id.as_str());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_config_dir_that_cannot_be_written_still_loads_the_presets() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempdir();
+        let file = dir.join("presets.json");
+        std::fs::write(&file, r#"[{"name":"X"}]"#).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let loaded = load_presets(&file);
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let loaded = loaded.unwrap();
+        assert_eq!(loaded.len(), 1);
+        assert!(!loaded[0].id.is_empty());
     }
 
     #[test]

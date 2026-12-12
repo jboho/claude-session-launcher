@@ -249,7 +249,8 @@ function clearDropTargets(): void {
 }
 
 // Tauri's own drag handler is off (see tauri.conf.json), so without this the webview would
-// navigate to a file or link dropped on the panel and replace its UI.
+// navigate to a file, link or URL text dropped on the panel and replace its UI. Which drags
+// to cancel is decided by shouldBlockDrop.
 const overTextField = (e: DragEvent): boolean =>
   e.target instanceof Element && e.target.closest("input, textarea") !== null;
 document.addEventListener("dragover", (e) => {
