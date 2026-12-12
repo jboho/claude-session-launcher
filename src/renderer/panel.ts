@@ -357,34 +357,44 @@ function closeSettings(): void {
   settings.models = settings.models.filter((m) => isValidModelValue(m.value));
   void window.launcher.saveSettings(settings);
   $("backdrop").classList.remove("open");
+  fitPanel();
   void refreshClaudeStatus();
 }
 
 // The command field and preview collapse together behind the Options button. The state is pure
-// UI, so it lives in localStorage rather than settings.json. The window is 640px tall expanded;
-// collapsing removes EXTRAS_HEIGHT: the field (38 + 11 margin) plus a two-line preview (~52 + 11).
+// UI, so it lives in localStorage rather than settings.json. The window is 640px tall expanded
+// (tauri.conf.json); collapsing removes EXTRAS_HEIGHT, sized for a one-line preview so a longer
+// one leaves a little empty card space rather than a scrollbar. The Settings sheet is sized for
+// 640px, so the window goes back to full height while it is open.
 const CMD_COLLAPSED_KEY = "cmdCollapsed";
 const PANEL_HEIGHT = 640;
-const EXTRAS_HEIGHT = 112;
+const EXTRAS_HEIGHT = 93;
+let extrasCollapsed = false;
+
+function fitPanel(): void {
+  const settingsOpen = $("backdrop").classList.contains("open");
+  const h = extrasCollapsed && !settingsOpen ? PANEL_HEIGHT - EXTRAS_HEIGHT : PANEL_HEIGHT;
+  window.launcher.setPanelHeight(h).catch(() => toast("Couldn't resize the panel"));
+}
 
 function initCmdToggle(): void {
   const extras = $("extras");
   const toggle = $("options");
-  const apply = (collapsed: boolean, resize: boolean): void => {
-    extras.classList.toggle("collapsed", collapsed);
-    toggle.setAttribute("aria-expanded", String(!collapsed));
-    toggle.title = collapsed ? "Show the command field and preview" : "Hide the command field and preview";
-    $("options-chev").textContent = collapsed ? "▸" : "▾";
+  const apply = (): void => {
+    extras.classList.toggle("collapsed", extrasCollapsed);
+    toggle.setAttribute("aria-expanded", String(!extrasCollapsed));
+    toggle.title = extrasCollapsed ? "Show the command field and preview" : "Hide the command field and preview";
+    $("options-chev").textContent = extrasCollapsed ? "▸" : "▾";
     updateCmdDot();
-    if (resize || collapsed) void window.launcher.setPanelHeight(collapsed ? PANEL_HEIGHT - EXTRAS_HEIGHT : PANEL_HEIGHT).catch(() => {});
   };
-  let collapsed = false;
-  try { collapsed = localStorage.getItem(CMD_COLLAPSED_KEY) === "1"; } catch { /* storage unavailable */ }
-  apply(collapsed, false);
+  try { extrasCollapsed = localStorage.getItem(CMD_COLLAPSED_KEY) === "1"; } catch { /* storage unavailable */ }
+  apply();
+  if (extrasCollapsed) fitPanel();
   toggle.onclick = () => {
-    collapsed = !collapsed;
-    try { localStorage.setItem(CMD_COLLAPSED_KEY, collapsed ? "1" : "0"); } catch { /* storage unavailable */ }
-    apply(collapsed, true);
+    extrasCollapsed = !extrasCollapsed;
+    try { localStorage.setItem(CMD_COLLAPSED_KEY, extrasCollapsed ? "1" : "0"); } catch { /* storage unavailable */ }
+    apply();
+    fitPanel();
   };
 }
 
@@ -462,6 +472,7 @@ async function confirmSave(): Promise<void> {
 }
 
 async function init(): Promise<void> {
+  initCmdToggle();
   try {
     [presets, settings] = await Promise.all([window.launcher.getPresets(), window.launcher.getSettings()]);
   } catch {
@@ -499,7 +510,6 @@ async function init(): Promise<void> {
     updateCmdDot();
     renderPreview();
   };
-  initCmdToggle();
   $("copy-preview").onclick = async () => {
     const text = $("preview").textContent ?? "";
     if (!text) return;
@@ -516,6 +526,7 @@ async function init(): Promise<void> {
     renderFork();
     renderModelEditor();
     $("backdrop").classList.add("open");
+    fitPanel();
   };
   $("critique-automode").onclick = () => {
     void window.launcher
