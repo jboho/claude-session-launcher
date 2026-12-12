@@ -47,6 +47,8 @@ const sel = { model: "opus", mode: "auto", effort: "high", outputStyle: "", thin
 // Transient composer state (per-launch). wd seeds from the settings default; cmd
 // is entered inline before each launch (not persisted).
 const composer = { wd: "", cmd: "" };
+// True once the user types in the command field; a command loaded from a preset is not an edit.
+let cmdEdited = false;
 
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
 // No mode selected => manual (ask for everything).
@@ -173,6 +175,7 @@ function presetEl(p: Preset, plain: boolean): HTMLElement {
       sel.thinkingBudget = p.thinkingBudget;
       composer.wd = p.wd;
       composer.cmd = p.cmd;
+      cmdEdited = false;
       ($("cmd") as HTMLInputElement).value = p.cmd;
       renderDials();
       renderPreview();
@@ -420,6 +423,12 @@ async function confirmSave(): Promise<void> {
   }
   presets = await window.launcher.upsertPreset(preset);
   closeSaveRow();
+  if (cmdEdited) {
+    composer.cmd = "";
+    cmdEdited = false;
+    ($("cmd") as HTMLInputElement).value = "";
+    renderPreview();
+  }
   renderPresets();
   toast(`Saved ${name}`);
 }
@@ -459,6 +468,7 @@ async function init(): Promise<void> {
   };
   ($("cmd") as HTMLInputElement).oninput = () => {
     composer.cmd = ($("cmd") as HTMLInputElement).value;
+    cmdEdited = true;
     renderPreview();
   };
   $("copy-preview").onclick = async () => {
