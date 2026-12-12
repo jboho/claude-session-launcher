@@ -360,24 +360,23 @@ function closeSettings(): void {
   void refreshClaudeStatus();
 }
 
-// The command field's collapsed state is pure UI, so it lives in localStorage rather than
-// settings.json. The window is 640px tall expanded; collapsing shrinks it by the field's height.
+// The command field and preview collapse together behind the Options button. The state is pure
+// UI, so it lives in localStorage rather than settings.json. The window is 640px tall expanded;
+// collapsing removes EXTRAS_HEIGHT: the field (38 + 11 margin) plus a two-line preview (~52 + 11).
 const CMD_COLLAPSED_KEY = "cmdCollapsed";
 const PANEL_HEIGHT = 640;
+const EXTRAS_HEIGHT = 112;
 
 function initCmdToggle(): void {
-  const field = document.querySelector(".cmd-field") as HTMLElement;
-  const toggle = $("cmd-toggle");
-  const chev = toggle.querySelector(".chev") as HTMLElement;
-  // Measured while expanded (the field is still visible here): its height plus the 11px margin above it.
-  const saved = field.offsetHeight + 11;
+  const extras = $("extras");
+  const toggle = $("options");
   const apply = (collapsed: boolean, resize: boolean): void => {
-    field.classList.toggle("collapsed", collapsed);
+    extras.classList.toggle("collapsed", collapsed);
     toggle.setAttribute("aria-expanded", String(!collapsed));
-    toggle.title = collapsed ? "Expand the command field" : "Collapse the command field";
-    chev.textContent = collapsed ? "▸" : "▾";
+    toggle.title = collapsed ? "Show the command field and preview" : "Hide the command field and preview";
+    $("options-chev").textContent = collapsed ? "▸" : "▾";
     updateCmdDot();
-    if (resize || collapsed) void window.launcher.setPanelHeight(collapsed ? PANEL_HEIGHT - saved : PANEL_HEIGHT).catch(() => {});
+    if (resize || collapsed) void window.launcher.setPanelHeight(collapsed ? PANEL_HEIGHT - EXTRAS_HEIGHT : PANEL_HEIGHT).catch(() => {});
   };
   let collapsed = false;
   try { collapsed = localStorage.getItem(CMD_COLLAPSED_KEY) === "1"; } catch { /* storage unavailable */ }
@@ -389,9 +388,9 @@ function initCmdToggle(): void {
   };
 }
 
-// A dot beside the label tells the user a hidden command is still part of the launch.
+// A dot on the Options button tells the user a hidden command is still part of the launch.
 function updateCmdDot(): void {
-  const collapsed = document.querySelector(".cmd-field")?.classList.contains("collapsed") ?? false;
+  const collapsed = $("extras").classList.contains("collapsed");
   ($("cmd-dot") as HTMLElement).hidden = !(collapsed && composer.cmd.trim() !== "");
 }
 
