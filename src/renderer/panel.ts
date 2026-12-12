@@ -14,6 +14,7 @@ import { validatePreset, isValidModelValue, MODEL_VALUE_RULE } from "../core/val
 import { eventToAccelerator } from "../core/accelerator.js";
 import { launchFailureMessage } from "../core/launch-error.js";
 import { moveId } from "../core/reorder.js";
+import { PRESET_DRAG_TYPE, shouldBlockDrop } from "../core/drag-drop.js";
 import "./bridge.js";
 
 declare global {
@@ -202,10 +203,6 @@ function presetEl(p: Preset, plain: boolean): HTMLElement {
 // The id of the preset being dragged; null when no drag is under way.
 let dragId: string | null = null;
 
-// A private drag type: text fields accept only text types, so a dragged preset id can never
-// land in the command or name field. WebKit starts a drag only when some data is set.
-const PRESET_DRAG_TYPE = "application/x-claude-launcher-preset";
-
 const dragTypes = (e: DragEvent): string[] => Array.from(e.dataTransfer?.types ?? []);
 
 function makeDraggable(el: HTMLElement, id: string): void {
@@ -251,17 +248,15 @@ function clearDropTargets(): void {
 
 // Tauri's own drag handler is off (see tauri.conf.json), so without this the webview would
 // navigate to a file or link dropped on the panel and replace its UI.
-const isOutsideDrop = (e: DragEvent): boolean => {
-  const types = dragTypes(e);
-  return types.includes("Files") || types.includes("text/uri-list");
-};
+const overTextField = (e: DragEvent): boolean =>
+  e.target instanceof Element && e.target.closest("input, textarea") !== null;
 document.addEventListener("dragover", (e) => {
-  if (!isOutsideDrop(e)) return;
+  if (!shouldBlockDrop(dragTypes(e), overTextField(e))) return;
   e.preventDefault();
   e.dataTransfer!.dropEffect = "none";
 });
 document.addEventListener("drop", (e) => {
-  if (isOutsideDrop(e)) e.preventDefault();
+  if (shouldBlockDrop(dragTypes(e), overTextField(e))) e.preventDefault();
 });
 
 // Shows the new order at once, then saves it; a failed save puts the old order back.
