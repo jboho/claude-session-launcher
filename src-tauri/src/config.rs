@@ -82,7 +82,8 @@ pub fn load_presets(file: &Path) -> Result<Vec<Preset>, String> {
     let items = parsed.as_array()
         .ok_or_else(|| format!("Presets file {} must be a JSON array of presets.", file.display()))?;
 
-    Ok(items.iter().filter_map(|raw| {
+    let mut minted = false;
+    let presets: Vec<Preset> = items.iter().filter_map(|raw| {
         // A malformed non-object element (e.g. `42`) would otherwise deserialize-fail
         // and fall through to Preset::default() via unwrap_or_default(), silently
         // inserting a phantom blank preset with a freshly minted UUID. Skip it instead.
@@ -90,9 +91,20 @@ pub fn load_presets(file: &Path) -> Result<Vec<Preset>, String> {
             return None;
         }
         let mut p: Preset = serde_json::from_value(raw.clone()).unwrap_or_default();
-        if p.id.is_empty() { p.id = uuid::Uuid::new_v4().to_string(); }
+        if p.id.is_empty() {
+            p.id = uuid::Uuid::new_v4().to_string();
+            minted = true;
+        }
         Some(p)
-    }).collect())
+    }).collect();
+
+    // Save a minted id so every later load returns the same one; otherwise the panel's id
+    // never matches what reorder/remove/save see when they load again. Best effort: a
+    // read-only config still loads, and just mints again next time.
+    if minted {
+        let _ = save_presets(&presets, file);
+    }
+    Ok(presets)
 }
 
 pub fn save_presets(presets: &[Preset], file: &Path) -> Result<(), String> {
@@ -279,6 +291,38 @@ mod tests {
         let file = dir.join("presets.json");
         std::fs::write(&file, r#"[{"name":"X"}]"#).unwrap();
         assert!(!load_presets(&file).unwrap()[0].id.is_empty());
+    }
+
+    #[test]
+    fn an_entry_with_no_id_keeps_the_same_id_on_every_load() {
+        let dir = tempdir();
+        let file = dir.join("presets.json");
+        std::fs::write(&file, r#"[{"name":"X"},{"name":"Y"}]"#).unwrap();
+        let first = load_presets(&file).unwrap();
+        let second = load_presets(&file).unwrap();
+        assert_eq!(ids_of(&first), ids_of(&second));
+    }
+
+    #[test]
+    fn ids_from_one_load_still_find_their_presets_on_the_next_load() {
+        let dir = tempdir();
+        let file = dir.join("presets.json");
+        std::fs::write(&file, r#"[{"name":"X"},{"name":"Y"}]"#).unwrap();
+        let shown: Vec<String> = load_presets(&file).unwrap().into_iter().map(|p| p.id).collect();
+        let swapped = [shown[1].clone(), shown[0].clone()];
+        let names: Vec<String> =
+            reorder_presets(load_presets(&file).unwrap(), &swapped).into_iter().map(|p| p.name).collect();
+        assert_eq!(names, ["Y", "X"]);
+    }
+
+    #[test]
+    fn a_file_whose_entries_all_have_ids_is_not_rewritten_on_load() {
+        let dir = tempdir();
+        let file = dir.join("presets.json");
+        let original = r#"[{"id":"a","name":"X","worktree":true}]"#;
+        std::fs::write(&file, original).unwrap();
+        load_presets(&file).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), original);
     }
 
     #[test]
