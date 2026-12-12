@@ -202,13 +202,18 @@ function presetEl(p: Preset, plain: boolean): HTMLElement {
 // The id of the preset being dragged; null when no drag is under way.
 let dragId: string | null = null;
 
+// A private drag type: text fields accept only text types, so a dragged preset id can never
+// land in the command or name field. WebKit starts a drag only when some data is set.
+const PRESET_DRAG_TYPE = "application/x-claude-launcher-preset";
+
+const dragTypes = (e: DragEvent): string[] => Array.from(e.dataTransfer?.types ?? []);
+
 function makeDraggable(el: HTMLElement, id: string): void {
   el.draggable = true;
   el.addEventListener("dragstart", (e) => {
     dragId = id;
     e.dataTransfer!.effectAllowed = "move";
-    // WebKit starts a drag only when some data is set.
-    e.dataTransfer!.setData("text/plain", id);
+    e.dataTransfer!.setData(PRESET_DRAG_TYPE, id);
     el.classList.add("dragging");
   });
   el.addEventListener("dragend", () => {
@@ -217,23 +222,47 @@ function makeDraggable(el: HTMLElement, id: string): void {
     clearDropTargets();
   });
   el.addEventListener("dragover", (e) => {
-    if (dragId === null || dragId === id) return;
+    if (!dragTypes(e).includes(PRESET_DRAG_TYPE)) return;
+    if (dragId === id) {
+      clearDropTargets();
+      return;
+    }
     e.preventDefault();
     e.dataTransfer!.dropEffect = "move";
     clearDropTargets();
     el.classList.add("drop-target");
   });
+  el.addEventListener("dragleave", (e) => {
+    // Moving onto a child of this tile also fires dragleave; dragover marks it again at once.
+    if (!el.contains(e.relatedTarget as Node | null)) el.classList.remove("drop-target");
+  });
   el.addEventListener("drop", (e) => {
     e.preventDefault();
-    const from = dragId;
+    const from = e.dataTransfer?.getData(PRESET_DRAG_TYPE) ?? "";
     dragId = null;
-    if (from !== null && from !== id) void reorderPresets(from, id);
+    clearDropTargets();
+    if (from !== "" && from !== id) void reorderPresets(from, id);
   });
 }
 
 function clearDropTargets(): void {
   $("presets").querySelectorAll(".drop-target").forEach((t) => t.classList.remove("drop-target"));
 }
+
+// Tauri's own drag handler is off (see tauri.conf.json), so without this the webview would
+// navigate to a file or link dropped on the panel and replace its UI.
+const isOutsideDrop = (e: DragEvent): boolean => {
+  const types = dragTypes(e);
+  return types.includes("Files") || types.includes("text/uri-list");
+};
+document.addEventListener("dragover", (e) => {
+  if (!isOutsideDrop(e)) return;
+  e.preventDefault();
+  e.dataTransfer!.dropEffect = "none";
+});
+document.addEventListener("drop", (e) => {
+  if (isOutsideDrop(e)) e.preventDefault();
+});
 
 // Shows the new order at once, then saves it; a failed save puts the old order back.
 async function reorderPresets(fromId: string, toId: string): Promise<void> {
@@ -244,9 +273,9 @@ async function reorderPresets(fromId: string, toId: string): Promise<void> {
   renderPresets();
   try {
     presets = await window.launcher.reorderPresets(ids);
-  } catch {
+  } catch (err) {
     presets = before;
-    toast("Couldn't save the new order");
+    toast(launchFailureMessage(err, "Couldn't save the new order"), 8000);
   }
   renderPresets();
 }
