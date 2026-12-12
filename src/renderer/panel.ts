@@ -376,13 +376,23 @@ function toast(msg: string, ms = 2400): void {
   toastT = setTimeout(() => t.classList.remove("show"), ms);
 }
 
-async function launch(spec: LaunchSpec, name: string): Promise<void> {
+function clearCommand(): void {
+  composer.cmd = "";
+  cmdEdited = false;
+  ($("cmd") as HTMLInputElement).value = "";
+  renderPreview();
+}
+
+/** Resolves true when the launch went through, so callers can clear the composer only then. */
+async function launch(spec: LaunchSpec, name: string): Promise<boolean> {
   toast(`Launching ${name || "session"}…`);
   try {
     await window.launcher.launch(spec);
+    return true;
   } catch (err) {
     // A failure reason is a sentence to read, so it stays up longer than a status toast.
     toast(launchFailureMessage(err), 8000);
+    return false;
   }
 }
 
@@ -423,12 +433,7 @@ async function confirmSave(): Promise<void> {
   }
   presets = await window.launcher.upsertPreset(preset);
   closeSaveRow();
-  if (cmdEdited) {
-    composer.cmd = "";
-    cmdEdited = false;
-    ($("cmd") as HTMLInputElement).value = "";
-    renderPreview();
-  }
+  if (cmdEdited) clearCommand();
   renderPresets();
   toast(`Saved ${name}`);
 }
@@ -458,7 +463,9 @@ async function init(): Promise<void> {
     void window.launcher.saveSettings(settings);
   }
 
-  $("launch").onclick = () => void launch(composed(), "current");
+  $("launch").onclick = async () => {
+    if (await launch(composed(), "current")) clearCommand();
+  };
   $("save").onclick = () => openSaveRow();
   $("save-confirm").onclick = () => void confirmSave();
   $("save-cancel").onclick = () => closeSaveRow();
