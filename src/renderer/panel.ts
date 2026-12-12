@@ -49,6 +49,8 @@ const sel = { model: "opus", mode: "auto", effort: "high", outputStyle: "", thin
 // Transient composer state (per-launch). wd seeds from the settings default; cmd
 // is entered inline before each launch (not persisted).
 const composer = { wd: "", cmd: "" };
+// True once the user types in the command field; a command loaded from a preset is not an edit.
+let cmdEdited = false;
 
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
 // No mode selected => manual (ask for everything).
@@ -176,6 +178,7 @@ function presetEl(p: Preset, plain: boolean): HTMLElement {
       sel.thinkingBudget = p.thinkingBudget;
       composer.wd = p.wd;
       composer.cmd = p.cmd;
+      cmdEdited = false;
       ($("cmd") as HTMLInputElement).value = p.cmd;
       renderDials();
       renderPreview();
@@ -428,13 +431,23 @@ function toast(msg: string, ms = 2400): void {
   toastT = setTimeout(() => t.classList.remove("show"), ms);
 }
 
-async function launch(spec: LaunchSpec, name: string): Promise<void> {
+function clearCommand(): void {
+  composer.cmd = "";
+  cmdEdited = false;
+  ($("cmd") as HTMLInputElement).value = "";
+  renderPreview();
+}
+
+/** Resolves true when the launch went through, so callers can clear the composer only then. */
+async function launch(spec: LaunchSpec, name: string): Promise<boolean> {
   toast(`Launching ${name || "session"}…`);
   try {
     await window.launcher.launch(spec);
+    return true;
   } catch (err) {
     // A failure reason is a sentence to read, so it stays up longer than a status toast.
     toast(launchFailureMessage(err), 8000);
+    return false;
   }
 }
 
@@ -475,6 +488,7 @@ async function confirmSave(): Promise<void> {
   }
   presets = await window.launcher.upsertPreset(preset);
   closeSaveRow();
+  if (cmdEdited) clearCommand();
   renderPresets();
   toast(`Saved ${name}`);
 }
@@ -504,7 +518,9 @@ async function init(): Promise<void> {
     void window.launcher.saveSettings(settings);
   }
 
-  $("launch").onclick = () => void launch(composed(), "current");
+  $("launch").onclick = async () => {
+    if (await launch(composed(), "current")) clearCommand();
+  };
   $("save").onclick = () => openSaveRow();
   $("save-confirm").onclick = () => void confirmSave();
   $("save-cancel").onclick = () => closeSaveRow();
@@ -514,6 +530,7 @@ async function init(): Promise<void> {
   };
   ($("cmd") as HTMLInputElement).oninput = () => {
     composer.cmd = ($("cmd") as HTMLInputElement).value;
+    cmdEdited = true;
     renderPreview();
   };
   $("copy-preview").onclick = async () => {
