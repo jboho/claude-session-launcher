@@ -22,14 +22,17 @@
       <div class="group"><span class="glabel">Effort</span><div class="row" id="g-effort"></div></div>
       <div class="group"><span class="glabel">Style</span><div class="row" id="g-style"></div></div>
     </div>
+    <div class="extras" id="extras">
     <div class="cmd-field">
       <span class="glabel">Command</span>
       <input id="cmd" type="text" placeholder="optional prompt / slash-command to run on launch" />
     </div>
     <div class="preview"><span class="caret">▸</span><span id="preview"></span><button class="copy" id="copy-preview" type="button" title="Copy command">⧉</button></div>
+    </div>
     <div class="actions">
       <button class="act launch" id="launch">Launch ⏎</button>
       <button class="act save" id="save">★ Save</button>
+      <button class="act save" id="options" type="button" aria-expanded="true" aria-controls="extras" title="Hide the command field and preview"><span id="options-chev">▾</span> Options<span class="dot" id="cmd-dot" hidden> •</span></button>
     </div>
     <div class="save-row" id="save-row">
       <input id="save-name" type="text" placeholder="Name this preset…" />

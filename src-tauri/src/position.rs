@@ -2,6 +2,14 @@
 mod tests {
     use super::*;
 
+    #[test]
+    fn panel_height_is_clamped_and_nan_falls_back_to_default() {
+        assert_eq!(clamp_panel_height(100.0), 200.0);
+        assert_eq!(clamp_panel_height(5000.0), 900.0);
+        assert_eq!(clamp_panel_height(560.0), 560.0);
+        assert_eq!(clamp_panel_height(f64::NAN), 640.0);
+    }
+
     const WORK: Rect = Rect { x: 0, y: 25, w: 1440, h: 875 };
 
     #[test]
@@ -132,6 +140,12 @@ pub struct Rect {
     pub y: i32,
     pub w: i32,
     pub h: i32,
+}
+
+/// Bounds for the panel height the renderer may request. The renderer sizes the panel from
+/// fixed constants, so this only stops a bad value from making the window unusably small or huge.
+pub fn clamp_panel_height(h: f64) -> f64 {
+    if h.is_nan() { 640.0 } else { h.clamp(200.0, 900.0) }
 }
 
 /// Where to put the panel: centered under the tray icon when it is really on screen,

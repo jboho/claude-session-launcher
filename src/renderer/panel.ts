@@ -33,6 +33,7 @@ declare global {
       setHotkey(accel: string): Promise<string>;
       addStarterPresets(): Promise<Preset[]>;
       runAutoModeCritique(): Promise<void>;
+      setPanelHeight(height: number): Promise<void>;
     };
   }
 }
@@ -177,6 +178,7 @@ function presetEl(p: Preset, plain: boolean): HTMLElement {
       composer.cmd = p.cmd;
       cmdEdited = false;
       ($("cmd") as HTMLInputElement).value = p.cmd;
+      updateCmdDot();
       renderDials();
       renderPreview();
       toast(`Loaded ${p.name}`);
@@ -358,13 +360,58 @@ function closeSettings(): void {
   settings.models = settings.models.filter((m) => isValidModelValue(m.value));
   void window.launcher.saveSettings(settings);
   $("backdrop").classList.remove("open");
+  fitPanel();
   void refreshClaudeStatus();
+}
+
+// The command field and preview collapse together behind the Options button. The state is pure
+// UI, so it lives in localStorage rather than settings.json. The window is 640px tall expanded
+// (tauri.conf.json); collapsing removes EXTRAS_HEIGHT, sized for a one-line preview so a longer
+// one leaves a little empty card space rather than a scrollbar. The Settings sheet is sized for
+// 640px, so the window goes back to full height while it is open.
+const CMD_COLLAPSED_KEY = "cmdCollapsed";
+const PANEL_HEIGHT = 640;
+const EXTRAS_HEIGHT = 93;
+let extrasCollapsed = false;
+
+function fitPanel(): void {
+  const settingsOpen = $("backdrop").classList.contains("open");
+  const h = extrasCollapsed && !settingsOpen ? PANEL_HEIGHT - EXTRAS_HEIGHT : PANEL_HEIGHT;
+  window.launcher.setPanelHeight(h).catch(() => toast("Couldn't resize the panel"));
+}
+
+function initCmdToggle(): void {
+  const extras = $("extras");
+  const toggle = $("options");
+  const apply = (): void => {
+    extras.classList.toggle("collapsed", extrasCollapsed);
+    toggle.setAttribute("aria-expanded", String(!extrasCollapsed));
+    toggle.title = extrasCollapsed ? "Show the command field and preview" : "Hide the command field and preview";
+    $("options-chev").textContent = extrasCollapsed ? "▸" : "▾";
+    updateCmdDot();
+  };
+  try { extrasCollapsed = localStorage.getItem(CMD_COLLAPSED_KEY) === "1"; } catch { /* storage unavailable */ }
+  apply();
+  if (extrasCollapsed) fitPanel();
+  toggle.onclick = () => {
+    extrasCollapsed = !extrasCollapsed;
+    try { localStorage.setItem(CMD_COLLAPSED_KEY, extrasCollapsed ? "1" : "0"); } catch { /* storage unavailable */ }
+    apply();
+    fitPanel();
+  };
+}
+
+// A dot on the Options button tells the user a hidden command is still part of the launch.
+function updateCmdDot(): void {
+  const collapsed = $("extras").classList.contains("collapsed");
+  ($("cmd-dot") as HTMLElement).hidden = !(collapsed && composer.cmd.trim() !== "");
 }
 
 function syncInputs(): void {
   ($("s-wd") as HTMLInputElement).value = settings.wd;
   ($("s-claude") as HTMLInputElement).value = settings.claudeBinary;
   ($("cmd") as HTMLInputElement).value = composer.cmd;
+  updateCmdDot();
 }
 
 let toastT: ReturnType<typeof setTimeout>;
@@ -380,6 +427,7 @@ function clearCommand(): void {
   composer.cmd = "";
   cmdEdited = false;
   ($("cmd") as HTMLInputElement).value = "";
+  updateCmdDot();
   renderPreview();
 }
 
@@ -439,6 +487,7 @@ async function confirmSave(): Promise<void> {
 }
 
 async function init(): Promise<void> {
+  initCmdToggle();
   try {
     [presets, settings] = await Promise.all([window.launcher.getPresets(), window.launcher.getSettings()]);
   } catch {
@@ -475,6 +524,7 @@ async function init(): Promise<void> {
   };
   ($("cmd") as HTMLInputElement).oninput = () => {
     composer.cmd = ($("cmd") as HTMLInputElement).value;
+    updateCmdDot();
     cmdEdited = true;
     renderPreview();
   };
@@ -494,6 +544,7 @@ async function init(): Promise<void> {
     renderFork();
     renderModelEditor();
     $("backdrop").classList.add("open");
+    fitPanel();
   };
   $("critique-automode").onclick = () => {
     void window.launcher
