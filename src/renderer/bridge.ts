@@ -18,7 +18,7 @@
 // and src-tauri/src/lib.rs exactly. Argument keys match the Rust parameter names: Tauri's
 // command macro defaults to `rename_all = "camelCase"` (verified in tauri-macros 2.6.3's
 // wrapper.rs, `argument_case: ArgumentCase::Camel`), but every parameter here (`preset`, `id`,
-// `settings`, `spec`, `dir`, `accelerator`) is a single word, so camelCase and snake_case
+// `ids`, `settings`, `spec`, `dir`, `accelerator`) is a single word, so camelCase and snake_case
 // coincide and there is no renaming to get wrong.
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import type { LaunchSpec, Preset, Settings } from "../core/types.js";
@@ -44,6 +44,7 @@ function installTauriBridge(): void {
     getPresets: (): Promise<Preset[]> => invoke("get_presets"),
     upsertPreset: (preset: Preset): Promise<Preset[]> => invoke("upsert_preset", { preset }),
     removePreset: (id: string): Promise<Preset[]> => invoke("remove_preset", { id }),
+    reorderPresets: (ids: string[]): Promise<Preset[]> => invoke("reorder_presets_cmd", { ids }),
     getSettings: (): Promise<Settings> => invoke("get_settings"),
     saveSettings: (settings: Settings): Promise<Settings> => invoke("save_settings_cmd", { settings }),
     launch: (spec: LaunchSpec): Promise<void> => invoke("launch", { spec }),

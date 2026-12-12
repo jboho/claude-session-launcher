@@ -20,7 +20,8 @@
         "visible": false,
         "alwaysOnTop": true,
         "skipTaskbar": true,
-        "fullscreen": false
+        "fullscreen": false,
+        "dragDropEnabled": false
       }
     ],
     "security": {

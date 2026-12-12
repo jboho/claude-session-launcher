@@ -78,6 +78,9 @@
   .preset .edit { width:28px; border:none; border-left:1px solid var(--border); background:transparent; color:var(--muted); cursor:pointer; font-size:12px; }
   .preset .edit:hover { background:var(--border); color:var(--text); }
   .preset.plain .go .pname { color:var(--muted); font-style:italic; }
+  /* Drag to reorder: the dragged preset dims, the one it would take the place of gets an accent border. */
+  .preset.dragging { opacity:.4; }
+  .preset.drop-target { border-color:var(--accent); }
 
   /* Inline "save preset" name row */
   .save-row { display:none; gap:8px; margin-top:8px; }

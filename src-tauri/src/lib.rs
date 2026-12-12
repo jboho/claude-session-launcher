@@ -119,6 +119,7 @@ pub fn run() {
             commands::get_presets,
             commands::upsert_preset,
             commands::remove_preset,
+            commands::reorder_presets_cmd,
             commands::get_settings,
             commands::save_settings_cmd,
             commands::preview_launch_string,

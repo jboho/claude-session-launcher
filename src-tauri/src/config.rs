@@ -82,22 +82,52 @@ pub fn load_presets(file: &Path) -> Result<Vec<Preset>, String> {
     let items = parsed.as_array()
         .ok_or_else(|| format!("Presets file {} must be a JSON array of presets.", file.display()))?;
 
-    Ok(items.iter().filter_map(|raw| {
+    let mut presets: Vec<Preset> = items.iter().filter_map(|raw| {
         // A malformed non-object element (e.g. `42`) would otherwise deserialize-fail
         // and fall through to Preset::default() via unwrap_or_default(), silently
-        // inserting a phantom blank preset with a freshly minted UUID. Skip it instead.
+        // inserting a phantom blank preset. Skip it instead.
         if !raw.is_object() {
             return None;
         }
-        let mut p: Preset = serde_json::from_value(raw.clone()).unwrap_or_default();
-        if p.id.is_empty() { p.id = uuid::Uuid::new_v4().to_string(); }
-        Some(p)
-    }).collect())
+        Some(serde_json::from_value(raw.clone()).unwrap_or_default())
+    }).collect();
+
+    // A preset with no id gets a placeholder that depends only on the file's contents, so the
+    // panel and the reorder/remove/save commands (each loads the file on its own) agree on it.
+    // Loading never writes the file; the id is saved the next time any of those commands saves.
+    let mut used: std::collections::HashSet<String> =
+        presets.iter().filter(|p| !p.id.is_empty()).map(|p| p.id.clone()).collect();
+    let mut next = 0;
+    for p in presets.iter_mut().filter(|p| p.id.is_empty()) {
+        let id = loop {
+            let candidate = format!("unsaved-{next}");
+            next += 1;
+            if !used.contains(&candidate) { break candidate; }
+        };
+        used.insert(id.clone());
+        p.id = id;
+    }
+    Ok(presets)
 }
 
 pub fn save_presets(presets: &[Preset], file: &Path) -> Result<(), String> {
     let json = serde_json::to_string_pretty(presets).map_err(|e| e.to_string())?;
     atomic_write(file, &json)
+}
+
+/// Order `presets` by `ids`. A preset the id list doesn't name (added since the panel last
+/// loaded) keeps its place after the named ones, so a stale list can never drop a preset.
+/// Ids matching no preset, and repeats of an id, are ignored.
+pub fn reorder_presets(presets: Vec<Preset>, ids: &[String]) -> Vec<Preset> {
+    let mut rest = presets;
+    let mut out = Vec::with_capacity(rest.len());
+    for id in ids {
+        if let Some(i) = rest.iter().position(|p| &p.id == id) {
+            out.push(rest.remove(i));
+        }
+    }
+    out.extend(rest);
+    out
 }
 
 /// The presets a fresh install starts with (was `STARTER_PRESETS` in the old TS core, seeded
@@ -203,12 +233,119 @@ mod tests {
         assert_eq!(loaded[0].name, "Plan");
     }
 
+    fn named(id: &str) -> Preset {
+        Preset { id: id.into(), name: id.to_uppercase(), ..Default::default() }
+    }
+
+    fn ids_of(presets: &[Preset]) -> Vec<&str> {
+        presets.iter().map(|p| p.id.as_str()).collect()
+    }
+
+    fn strings(ids: &[&str]) -> Vec<String> {
+        ids.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn reorder_follows_the_given_id_order() {
+        let out = reorder_presets(vec![named("a"), named("b"), named("c")], &strings(&["c", "a", "b"]));
+        assert_eq!(ids_of(&out), ["c", "a", "b"]);
+    }
+
+    #[test]
+    fn reorder_keeps_a_preset_missing_from_the_ids_at_the_end() {
+        // A preset added after the panel last loaded must not be lost by a stale id list.
+        let out = reorder_presets(vec![named("a"), named("b"), named("c")], &strings(&["c", "a"]));
+        assert_eq!(ids_of(&out), ["c", "a", "b"]);
+    }
+
+    #[test]
+    fn reorder_ignores_ids_that_match_no_preset() {
+        let out = reorder_presets(vec![named("a"), named("b")], &strings(&["x", "b", "a"]));
+        assert_eq!(ids_of(&out), ["b", "a"]);
+    }
+
+    #[test]
+    fn reorder_uses_the_first_occurrence_of_a_repeated_id() {
+        let out = reorder_presets(vec![named("a"), named("b")], &strings(&["b", "b", "a"]));
+        assert_eq!(ids_of(&out), ["b", "a"]);
+    }
+
+    #[test]
+    fn reorder_leaves_the_preset_contents_untouched() {
+        let mut a = named("a");
+        a.cmd = "/plan".into();
+        let out = reorder_presets(vec![a, named("b")], &strings(&["b", "a"]));
+        assert_eq!(ids_of(&out), ["b", "a"]);
+        assert_eq!((out[1].name.as_str(), out[1].cmd.as_str()), ("A", "/plan"));
+    }
+
+    #[test]
+    fn a_reordered_list_keeps_its_order_after_save_and_load() {
+        let dir = tempdir();
+        let file = dir.join("presets.json");
+        let reordered = reorder_presets(vec![named("a"), named("b"), named("c")], &strings(&["b", "c", "a"]));
+        save_presets(&reordered, &file).unwrap();
+        assert_eq!(ids_of(&load_presets(&file).unwrap()), ["b", "c", "a"]);
+    }
+
     #[test]
     fn an_entry_with_no_id_gets_one_assigned_on_load() {
         let dir = tempdir();
         let file = dir.join("presets.json");
         std::fs::write(&file, r#"[{"name":"X"}]"#).unwrap();
         assert!(!load_presets(&file).unwrap()[0].id.is_empty());
+    }
+
+    #[test]
+    fn an_entry_with_no_id_keeps_the_same_id_on_every_load() {
+        let dir = tempdir();
+        let file = dir.join("presets.json");
+        std::fs::write(&file, r#"[{"name":"X"},{"name":"Y"}]"#).unwrap();
+        let first = load_presets(&file).unwrap();
+        let second = load_presets(&file).unwrap();
+        assert_eq!(ids_of(&first), ids_of(&second));
+    }
+
+    #[test]
+    fn ids_from_one_load_still_find_their_presets_on_the_next_load() {
+        let dir = tempdir();
+        let file = dir.join("presets.json");
+        std::fs::write(&file, r#"[{"name":"X"},{"name":"Y"}]"#).unwrap();
+        let shown: Vec<String> = load_presets(&file).unwrap().into_iter().map(|p| p.id).collect();
+        let swapped = [shown[1].clone(), shown[0].clone()];
+        let names: Vec<String> =
+            reorder_presets(load_presets(&file).unwrap(), &swapped).into_iter().map(|p| p.name).collect();
+        assert_eq!(names, ["Y", "X"]);
+    }
+
+    #[test]
+    fn loading_never_writes_the_presets_file() {
+        let dir = tempdir();
+        let file = dir.join("presets.json");
+        let original = r#"[{"name":"X","extra":1}, 42, {"id":"a","name":"Y"}]"#;
+        std::fs::write(&file, original).unwrap();
+        load_presets(&file).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), original);
+    }
+
+    #[test]
+    fn an_empty_string_id_is_replaced_and_stays_the_same_on_every_load() {
+        let dir = tempdir();
+        let file = dir.join("presets.json");
+        std::fs::write(&file, r#"[{"id":"","name":"X"}]"#).unwrap();
+        let first = load_presets(&file).unwrap();
+        assert!(!first[0].id.is_empty());
+        assert_eq!(ids_of(&first), ids_of(&load_presets(&file).unwrap()));
+    }
+
+    #[test]
+    fn ids_given_to_presets_with_none_never_collide_with_each_other_or_an_existing_id() {
+        let dir = tempdir();
+        let file = dir.join("presets.json");
+        std::fs::write(&file, r#"[{"id":"unsaved-1","name":"A"},{"name":"B"},{"name":"C"}]"#).unwrap();
+        let ids: std::collections::HashSet<String> =
+            load_presets(&file).unwrap().into_iter().map(|p| p.id).collect();
+        assert_eq!(ids.len(), 3);
     }
 
     #[test]
@@ -349,10 +486,14 @@ mod tests {
 
     /// A unique temp dir without a dev-dependency.
     fn tempdir() -> PathBuf {
+        // The counter keeps parallel tests apart: the clock alone can return the same
+        // value to two threads, and they would then share one folder.
+        static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let base = std::env::temp_dir().join(format!(
-            "csl-test-{}-{}",
+            "csl-test-{}-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos(),
+            COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
         std::fs::create_dir_all(&base).unwrap();
         base
