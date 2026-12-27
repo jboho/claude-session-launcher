@@ -47,7 +47,7 @@ The **settings** screen picks your terminal, edits the model list, and sets a de
 ## Features
 
 - **Dials for every launch** — Model, Mode (Plan, Auto, Accept, Don't Ask), Effort (Low to Max), and output Style.
-- **Live command preview** — The exact `claude ...` command is shown before you launch it and can be copied. The preview comes from the same Rust code that runs the launch, so it can't drift from what actually runs.
+- **Live command preview** — The exact `claude ...` command is shown before you launch it and can be copied. The preview comes from the same Rust code that runs the launch, so it can't drift from what actually runs. The **Options** button hides the preview and the command field and shrinks the panel; a dot on the button shows when a hidden command is set.
 - **Presets** — Save, edit and delete named combinations, including their working directory and command. Drag a preset to put the list in your own order. Starter presets are seeded on first run.
 - **Inline command** — Optionally pass a prompt or slash command to run as soon as the session starts. The field clears after a successful Launch, and after you save a preset with a command you typed.
 - **Two ways to summon** — Global hotkey (default **Option+W**, configurable) or the menu-bar icon. The app has no Dock icon.
