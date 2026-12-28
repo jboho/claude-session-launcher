@@ -93,6 +93,10 @@ pub fn load_presets(file: &Path) -> Result<Vec<Preset>, String> {
         Some(serde_json::from_value(raw.clone()).unwrap_or_default())
     }).collect();
 
+    // Collected before shared ids are cleared, so no placeholder reuses one of them.
+    let mut used: std::collections::HashSet<String> =
+        presets.iter().filter(|p| !p.id.is_empty()).map(|p| p.id.clone()).collect();
+
     // An id copied by hand onto another entry names neither of them, so both count as having none.
     let mut times: HashMap<String, usize> = HashMap::new();
     for p in &presets {
@@ -107,8 +111,6 @@ pub fn load_presets(file: &Path) -> Result<Vec<Preset>, String> {
     // to other entries can't move it onto a different preset. Only identical entries are told
     // apart by their order. Loading never writes the file; the id is saved the next time any of
     // those commands saves.
-    let mut used: std::collections::HashSet<String> =
-        presets.iter().filter(|p| !p.id.is_empty()).map(|p| p.id.clone()).collect();
     for p in presets.iter_mut().filter(|p| p.id.is_empty()) {
         let hash = content_hash(p);
         let mut copy = 0;
@@ -403,6 +405,16 @@ mod tests {
         let file = tempdir().join("presets.json");
         let id = id_shown_for(&file, r#"[{"id":"a","name":"X"}]"#, "X");
         std::fs::write(&file, r#"[{"id":"a","name":"Copy"},{"id":"a","name":"X"}]"#).unwrap();
+        assert!(without_preset(load_presets(&file).unwrap(), &id).is_err());
+    }
+
+    #[test]
+    fn a_shared_id_is_not_handed_out_again_as_a_placeholder() {
+        // A saved placeholder keeps its hash after hand edits, so a plain copy would rebuild it.
+        let file = tempdir().join("presets.json");
+        let id = id_shown_for(&file, r#"[{"name":"X"}]"#, "X");
+        let json = format!(r#"[{{"id":"{id}","name":"X","cmd":"/plan"}},{{"id":"{id}","name":"X"}}]"#);
+        std::fs::write(&file, json).unwrap();
         assert!(without_preset(load_presets(&file).unwrap(), &id).is_err());
     }
 
