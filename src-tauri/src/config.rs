@@ -1,5 +1,6 @@
 use crate::types::{Preset, Settings};
 use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 
 /// Env is passed in rather than read, so path resolution is testable.
@@ -92,22 +93,43 @@ pub fn load_presets(file: &Path) -> Result<Vec<Preset>, String> {
         Some(serde_json::from_value(raw.clone()).unwrap_or_default())
     }).collect();
 
-    // A preset with no id gets a placeholder that depends only on the file's contents, so the
-    // panel and the reorder/remove/save commands (each loads the file on its own) agree on it.
-    // Loading never writes the file; the id is saved the next time any of those commands saves.
+    // Collected before shared ids are cleared, so no placeholder reuses one of them.
     let mut used: std::collections::HashSet<String> =
         presets.iter().filter(|p| !p.id.is_empty()).map(|p| p.id.clone()).collect();
-    let mut next = 0;
+
+    // An id copied by hand onto another entry names neither of them, so both count as having none.
+    let mut times: HashMap<String, usize> = HashMap::new();
+    for p in &presets {
+        *times.entry(p.id.clone()).or_default() += 1;
+    }
+    for p in presets.iter_mut().filter(|p| times[&p.id] > 1) {
+        p.id.clear();
+    }
+
+    // A preset with no id gets a placeholder built from its own fields, so the panel and the
+    // reorder/remove/save commands (each loads the file on its own) agree on it, and a hand edit
+    // to other entries can't move it onto a different preset. Only identical entries are told
+    // apart by their order. Loading never writes the file; the id is saved the next time any of
+    // those commands saves.
     for p in presets.iter_mut().filter(|p| p.id.is_empty()) {
+        let hash = content_hash(p);
+        let mut copy = 0;
         let id = loop {
-            let candidate = format!("unsaved-{next}");
-            next += 1;
+            let candidate = format!("unsaved-{hash:016x}-{copy}");
+            copy += 1;
             if !used.contains(&candidate) { break candidate; }
         };
         used.insert(id.clone());
         p.id = id;
     }
     Ok(presets)
+}
+
+/// `DefaultHasher::new()` uses fixed keys, so every load in one build of the app agrees.
+fn content_hash(preset: &Preset) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    preset.hash(&mut hasher);
+    hasher.finish()
 }
 
 pub fn save_presets(presets: &[Preset], file: &Path) -> Result<(), String> {
@@ -128,6 +150,28 @@ pub fn reorder_presets(presets: Vec<Preset>, ids: &[String]) -> Vec<Preset> {
     }
     out.extend(rest);
     out
+}
+
+/// An id the panel holds can stop matching: a preset with no saved id gets a new placeholder when
+/// its fields are edited by hand. Delete and reorder refuse such an id rather than report success.
+const PRESET_CHANGED: &str = "That preset changed in presets.json.";
+
+/// Guards a reorder. Presets that `ids` doesn't name are fine; `reorder_presets` keeps them.
+pub fn require_known_ids(presets: &[Preset], ids: &[String]) -> Result<(), String> {
+    if ids.iter().all(|id| presets.iter().any(|p| &p.id == id)) {
+        Ok(())
+    } else {
+        Err(PRESET_CHANGED.to_string())
+    }
+}
+
+pub fn without_preset(mut presets: Vec<Preset>, id: &str) -> Result<Vec<Preset>, String> {
+    let before = presets.len();
+    presets.retain(|p| p.id != id);
+    if presets.len() == before {
+        return Err(PRESET_CHANGED.to_string());
+    }
+    Ok(presets)
 }
 
 /// The presets a fresh install starts with (was `STARTER_PRESETS` in the old TS core, seeded
@@ -339,13 +383,95 @@ mod tests {
     }
 
     #[test]
-    fn ids_given_to_presets_with_none_never_collide_with_each_other_or_an_existing_id() {
-        let dir = tempdir();
-        let file = dir.join("presets.json");
-        std::fs::write(&file, r#"[{"id":"unsaved-1","name":"A"},{"name":"B"},{"name":"C"}]"#).unwrap();
-        let ids: std::collections::HashSet<String> =
-            load_presets(&file).unwrap().into_iter().map(|p| p.id).collect();
-        assert_eq!(ids.len(), 3);
+    fn a_placeholder_never_collides_with_a_saved_id() {
+        let file = tempdir().join("presets.json");
+        let id = id_shown_for(&file, r#"[{"name":"X"}]"#, "X");
+        // The entry that needs an id comes first, so saved ids must all be known before any is given.
+        std::fs::write(&file, format!(r#"[{{"name":"X"}},{{"id":"{id}","name":"X"}}]"#)).unwrap();
+        let loaded = load_presets(&file).unwrap();
+        assert_ne!(loaded[0].id, loaded[1].id);
+    }
+
+    #[test]
+    fn deleting_one_of_two_entries_that_share_an_id_keeps_the_other() {
+        let file = tempdir().join("presets.json");
+        let json = r#"[{"id":"a","name":"X"},{"id":"a","name":"Y"}]"#;
+        let id = id_shown_for(&file, json, "Y");
+        assert_eq!(names_after_removing(&file, json, &id), ["X"]);
+    }
+
+    #[test]
+    fn an_id_pasted_onto_a_copy_no_longer_deletes_anything() {
+        let file = tempdir().join("presets.json");
+        let id = id_shown_for(&file, r#"[{"id":"a","name":"X"}]"#, "X");
+        std::fs::write(&file, r#"[{"id":"a","name":"Copy"},{"id":"a","name":"X"}]"#).unwrap();
+        assert!(without_preset(load_presets(&file).unwrap(), &id).is_err());
+    }
+
+    #[test]
+    fn a_shared_id_is_not_handed_out_again_as_a_placeholder() {
+        // A saved placeholder keeps its hash after hand edits, so a plain copy would rebuild it.
+        let file = tempdir().join("presets.json");
+        let id = id_shown_for(&file, r#"[{"name":"X"}]"#, "X");
+        let json = format!(r#"[{{"id":"{id}","name":"X","cmd":"/plan"}},{{"id":"{id}","name":"X"}}]"#);
+        std::fs::write(&file, json).unwrap();
+        assert!(without_preset(load_presets(&file).unwrap(), &id).is_err());
+    }
+
+    #[test]
+    fn reordering_with_an_id_that_matches_no_preset_is_refused() {
+        let err = require_known_ids(&[named("a"), named("b")], &strings(&["b", "gone"])).unwrap_err();
+        assert!(err.contains("changed"), "error should say what happened: {err}");
+    }
+
+    #[test]
+    fn reordering_is_allowed_when_a_preset_was_added_since_the_panel_loaded() {
+        assert!(require_known_ids(&[named("a"), named("new")], &strings(&["a"])).is_ok());
+    }
+
+    /// The id the panel would hold for the preset called `name` after loading `json`.
+    fn id_shown_for(file: &Path, json: &str, name: &str) -> String {
+        std::fs::write(file, json).unwrap();
+        load_presets(file).unwrap().into_iter().find(|p| p.name == name).unwrap().id
+    }
+
+    fn names_after_removing(file: &Path, json: &str, id: &str) -> Vec<String> {
+        std::fs::write(file, json).unwrap();
+        without_preset(load_presets(file).unwrap(), id).unwrap().into_iter().map(|p| p.name).collect()
+    }
+
+    #[test]
+    fn an_id_from_before_a_hand_added_entry_still_names_the_same_preset() {
+        let file = tempdir().join("presets.json");
+        let id = id_shown_for(&file, r#"[{"name":"X"},{"name":"Y"}]"#, "X");
+        let names = names_after_removing(&file, r#"[{"name":"New"},{"name":"X"},{"name":"Y"}]"#, &id);
+        assert_eq!(names, ["New", "Y"]);
+    }
+
+    #[test]
+    fn an_id_still_names_the_same_preset_after_an_entry_above_it_is_removed_by_hand() {
+        let file = tempdir().join("presets.json");
+        let id = id_shown_for(&file, r#"[{"name":"X"},{"name":"Y"},{"name":"Z"}]"#, "Y");
+        let names = names_after_removing(&file, r#"[{"name":"Y"},{"name":"Z"}]"#, &id);
+        assert_eq!(names, ["Z"]);
+    }
+
+    #[test]
+    fn identical_id_less_entries_still_get_different_ids() {
+        let file = tempdir().join("presets.json");
+        std::fs::write(&file, r#"[{"name":"X"},{"name":"X"}]"#).unwrap();
+        let loaded = load_presets(&file).unwrap();
+        assert_ne!(loaded[0].id, loaded[1].id);
+    }
+
+    #[test]
+    fn removing_an_id_that_matches_no_preset_is_an_error() {
+        // The entry was edited by hand since the panel loaded it, so its old id names nothing.
+        let file = tempdir().join("presets.json");
+        let id = id_shown_for(&file, r#"[{"name":"X","cmd":"/plan"}]"#, "X");
+        std::fs::write(&file, r#"[{"name":"X","cmd":"/review"}]"#).unwrap();
+        let err = without_preset(load_presets(&file).unwrap(), &id).unwrap_err();
+        assert!(err.contains("changed"), "error should say what happened: {err}");
     }
 
     #[test]

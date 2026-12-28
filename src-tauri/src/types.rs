@@ -109,7 +109,7 @@ impl Default for Settings {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, Hash)]
 #[serde(rename_all = "camelCase")]
 pub struct Preset {
     #[serde(default, deserialize_with = "lenient_string")]
