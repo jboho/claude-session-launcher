@@ -280,10 +280,16 @@ async function reorderPresets(fromId: string, toId: string): Promise<void> {
   renderPresets();
 }
 
+// A refused delete means the file changed under the panel, so it reloads to show what's there.
 async function deletePreset(p: Preset): Promise<void> {
-  presets = await window.launcher.removePreset(p.id);
+  try {
+    presets = await window.launcher.removePreset(p.id);
+    toast(`Deleted ${p.name}`);
+  } catch (err) {
+    toast(launchFailureMessage(err, "Couldn't delete the preset"), 8000);
+    presets = await window.launcher.getPresets().catch(() => presets);
+  }
   renderPresets();
-  toast(`Deleted ${p.name}`);
 }
 
 function renderPresets(): void {

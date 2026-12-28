@@ -62,7 +62,7 @@ src/
   core/       Pure, unit-tested TS domain logic (no Tauri/Electron import) — used by the renderer
               types.ts (Settings/Preset/model capabilities + emptyPreset), validate.ts (model-value
               + preset validation), accelerator.ts (keydown → accelerator string), launch-error.ts
-              (toast text for a rejected `launch`, auto-mode critique or preset reorder),
+              (toast text for a rejected `launch`, auto-mode critique, preset reorder or delete),
               reorder.ts (move a preset to another slot by id), drag-drop.ts (the private preset
               drag type, and which outside drags the panel blocks).
   renderer/   The button-panel UI (plain DOM, no framework)
@@ -119,9 +119,11 @@ Settings load merges over defaults so new fields migrate silently; the on-disk f
 byte-compatible with what the old Electron app wrote, so existing configs keep working. On first
 run (no `presets.json` yet) a starter set is seeded and written — `config.rs::load_or_seed_presets`
 / `starter_presets`, behind the `get_presets` command; an existing (even empty) file is never
-re-seeded. A preset with no `id` gets a placeholder `unsaved-N` id on load
-(`config.rs::load_presets`), the same on every load of the same file, so reorder/delete/save see
-the id the panel showed; loading never writes the file, and the id is saved with the next save.
+re-seeded. A preset with no `id` gets a placeholder `unsaved-HASH-N` id on load
+(`config.rs::load_presets`), built from the preset's own fields (`N` only tells identical entries
+apart), so reorder/delete/save see the id the panel showed even after a hand edit to other entries.
+Editing the entry itself changes its id: delete then refuses and the panel reloads, and a reorder
+puts it at the end. Loading never writes the file, and the id is saved with the next save.
 
 Distribution = a macOS DMG built by the Tauri bundler; no servers. CI (`ci.yml`), tagged release (`release.yml`), local signed builds, install, and signing/notarization are all in the deployment note.
 
