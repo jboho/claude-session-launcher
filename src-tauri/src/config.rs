@@ -93,6 +93,15 @@ pub fn load_presets(file: &Path) -> Result<Vec<Preset>, String> {
         Some(serde_json::from_value(raw.clone()).unwrap_or_default())
     }).collect();
 
+    // An id copied by hand onto another entry names neither of them, so both count as having none.
+    let mut times: HashMap<String, usize> = HashMap::new();
+    for p in &presets {
+        *times.entry(p.id.clone()).or_default() += 1;
+    }
+    for p in presets.iter_mut().filter(|p| times[&p.id] > 1) {
+        p.id.clear();
+    }
+
     // A preset with no id gets a placeholder built from its own fields, so the panel and the
     // reorder/remove/save commands (each loads the file on its own) agree on it, and a hand edit
     // to other entries can't move it onto a different preset. Only identical entries are told
@@ -141,13 +150,24 @@ pub fn reorder_presets(presets: Vec<Preset>, ids: &[String]) -> Vec<Preset> {
     out
 }
 
-/// An id that names no preset is an error, so the panel never reports a delete that didn't
-/// happen. A preset with no saved id gets a new placeholder when its fields are edited by hand.
+/// An id the panel holds can stop matching: a preset with no saved id gets a new placeholder when
+/// its fields are edited by hand. Delete and reorder refuse such an id rather than report success.
+const PRESET_CHANGED: &str = "That preset changed in presets.json.";
+
+/// Guards a reorder. Presets that `ids` doesn't name are fine; `reorder_presets` keeps them.
+pub fn require_known_ids(presets: &[Preset], ids: &[String]) -> Result<(), String> {
+    if ids.iter().all(|id| presets.iter().any(|p| &p.id == id)) {
+        Ok(())
+    } else {
+        Err(PRESET_CHANGED.to_string())
+    }
+}
+
 pub fn without_preset(mut presets: Vec<Preset>, id: &str) -> Result<Vec<Preset>, String> {
     let before = presets.len();
     presets.retain(|p| p.id != id);
     if presets.len() == before {
-        return Err("That preset changed in presets.json.".to_string());
+        return Err(PRESET_CHANGED.to_string());
     }
     Ok(presets)
 }
@@ -361,13 +381,40 @@ mod tests {
     }
 
     #[test]
-    fn ids_given_to_presets_with_none_never_collide_with_each_other_or_an_existing_id() {
-        let dir = tempdir();
-        let file = dir.join("presets.json");
-        std::fs::write(&file, r#"[{"id":"unsaved-1","name":"A"},{"name":"B"},{"name":"C"}]"#).unwrap();
-        let ids: std::collections::HashSet<String> =
-            load_presets(&file).unwrap().into_iter().map(|p| p.id).collect();
-        assert_eq!(ids.len(), 3);
+    fn a_placeholder_never_collides_with_a_saved_id() {
+        let file = tempdir().join("presets.json");
+        let id = id_shown_for(&file, r#"[{"name":"X"}]"#, "X");
+        // The entry that needs an id comes first, so saved ids must all be known before any is given.
+        std::fs::write(&file, format!(r#"[{{"name":"X"}},{{"id":"{id}","name":"X"}}]"#)).unwrap();
+        let loaded = load_presets(&file).unwrap();
+        assert_ne!(loaded[0].id, loaded[1].id);
+    }
+
+    #[test]
+    fn deleting_one_of_two_entries_that_share_an_id_keeps_the_other() {
+        let file = tempdir().join("presets.json");
+        let json = r#"[{"id":"a","name":"X"},{"id":"a","name":"Y"}]"#;
+        let id = id_shown_for(&file, json, "Y");
+        assert_eq!(names_after_removing(&file, json, &id), ["X"]);
+    }
+
+    #[test]
+    fn an_id_pasted_onto_a_copy_no_longer_deletes_anything() {
+        let file = tempdir().join("presets.json");
+        let id = id_shown_for(&file, r#"[{"id":"a","name":"X"}]"#, "X");
+        std::fs::write(&file, r#"[{"id":"a","name":"Copy"},{"id":"a","name":"X"}]"#).unwrap();
+        assert!(without_preset(load_presets(&file).unwrap(), &id).is_err());
+    }
+
+    #[test]
+    fn reordering_with_an_id_that_matches_no_preset_is_refused() {
+        let err = require_known_ids(&[named("a"), named("b")], &strings(&["b", "gone"])).unwrap_err();
+        assert!(err.contains("changed"), "error should say what happened: {err}");
+    }
+
+    #[test]
+    fn reordering_is_allowed_when_a_preset_was_added_since_the_panel_loaded() {
+        assert!(require_known_ids(&[named("a"), named("new")], &strings(&["a"])).is_ok());
     }
 
     /// The id the panel would hold for the preset called `name` after loading `json`.

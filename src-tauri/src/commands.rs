@@ -5,8 +5,8 @@
 use crate::applescript::launch_mac;
 use crate::config::{
     config_dir, current_env, directory_exists, home_dir, load_or_seed_presets, load_presets,
-    load_settings, presets_path, reorder_presets, save_presets, save_settings, settings_path,
-    starter_presets, without_preset,
+    load_settings, presets_path, reorder_presets, require_known_ids, save_presets, save_settings,
+    settings_path, starter_presets, without_preset,
 };
 use crate::detect::{detect_claude, detect_terminals};
 use crate::launch::{build_launch_string_with_env, resolve_claude_command};
@@ -55,7 +55,9 @@ pub fn remove_preset(id: String) -> Result<Vec<Preset>, String> {
 
 #[tauri::command]
 pub fn reorder_presets_cmd(ids: Vec<String>) -> Result<Vec<Preset>, String> {
-    let presets = reorder_presets(load_presets(&presets_file())?, &ids);
+    let presets = load_presets(&presets_file())?;
+    require_known_ids(&presets, &ids)?;
+    let presets = reorder_presets(presets, &ids);
     save_presets(&presets, &presets_file())?;
     Ok(presets)
 }

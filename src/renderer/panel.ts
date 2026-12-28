@@ -264,7 +264,8 @@ document.addEventListener("drop", (e) => {
   if (shouldBlockDrop(dragTypes(e), overTextField(e))) e.preventDefault();
 });
 
-// Shows the new order at once, then saves it; a failed save puts the old order back.
+// Shows the new order at once, then saves it; a failed save shows what the file holds, or the
+// old order if the file can't be read.
 async function reorderPresets(fromId: string, toId: string): Promise<void> {
   const before = presets;
   const ids = moveId(before.map((p) => p.id), fromId, toId);
@@ -274,8 +275,8 @@ async function reorderPresets(fromId: string, toId: string): Promise<void> {
   try {
     presets = await window.launcher.reorderPresets(ids);
   } catch (err) {
-    presets = before;
     toast(launchFailureMessage(err, "Couldn't save the new order"), 8000);
+    presets = await window.launcher.getPresets().catch(() => before);
   }
   renderPresets();
 }

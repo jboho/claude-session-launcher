@@ -121,9 +121,10 @@ run (no `presets.json` yet) a starter set is seeded and written — `config.rs::
 / `starter_presets`, behind the `get_presets` command; an existing (even empty) file is never
 re-seeded. A preset with no `id` gets a placeholder `unsaved-HASH-N` id on load
 (`config.rs::load_presets`), built from the preset's own fields (`N` only tells identical entries
-apart), so reorder/delete/save see the id the panel showed even after a hand edit to other entries.
-Editing the entry itself changes its id: delete then refuses and the panel reloads, and a reorder
-puts it at the end. Loading never writes the file, and the id is saved with the next save.
+apart), so reorder/delete/save see the id the panel showed even after a hand edit to other entries
+(an identical twin excepted). Entries that share a saved id are treated as having none. An id that
+no longer matches (the entry was edited by hand) makes delete and reorder refuse, and the panel
+reloads. Loading never writes the file, and the id is saved with the next save.
 
 Distribution = a macOS DMG built by the Tauri bundler; no servers. CI (`ci.yml`), tagged release (`release.yml`), local signed builds, install, and signing/notarization are all in the deployment note.
 
